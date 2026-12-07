@@ -1,9 +1,11 @@
-import numpy as np
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-import plotly.graph_objects as go
+import warnings
+
 import cartopy.crs as ccrs
 import cartopy.feature as cfeature
+import matplotlib.patches as mpatches
+import matplotlib.pyplot as plt
+import numpy as np
+import plotly.graph_objects as go
 
 
 def plot_cartopy_map(
@@ -44,7 +46,7 @@ def plot_cartopy_map(
     ax = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
 
     # Add grid and set map extent
-    gl = ax.gridlines(
+    ax.gridlines(
         crs=ccrs.PlateCarree(),
         draw_labels=True,
         linewidth=1,
@@ -86,9 +88,10 @@ def plot_cartopy_map(
                 facecolor="navy",
                 zorder=0,
             )
-        except:
-            st.warning(
-                "Bathymetry data could not be loaded. Showing basic ocean map instead."
+        except Exception:
+            warnings.warn(
+                "Bathymetry data could not be loaded. Showing basic ocean map instead.",
+                stacklevel=2,
             )
             ax.stock_img()
     else:
@@ -160,13 +163,13 @@ def create_plotly_3d_map(locations, distances, estimated_position):
             y=lats,
             z=[0] * len(locations),  # Place on surface
             mode="markers",
-            marker=dict(
-                size=5,
-                color="red",
-            ),
+            marker={
+                "size": 5,
+                "color": "red",
+            },
             name="Known Locations",
             text=[
-                f"Location {i+1}: ({lat:.6f}, {lon:.6f})"
+                f"Location {i + 1}: ({lat:.6f}, {lon:.6f})"
                 for i, (lat, lon) in enumerate(locations)
             ],
         )
@@ -179,7 +182,7 @@ def create_plotly_3d_map(locations, distances, estimated_position):
             y=[estimated_position[0]],
             z=[0],  # Place on surface
             mode="markers",
-            marker=dict(size=8, color="black", symbol="x"),
+            marker={"size": 8, "color": "black", "symbol": "x"},
             name="Estimated Sensor Position",
         )
     )
@@ -201,9 +204,9 @@ def create_plotly_3d_map(locations, distances, estimated_position):
                 y=circle_lats,
                 z=[0] * len(circle_lons),
                 mode="lines",
-                line=dict(color="red", width=2),
+                line={"color": "red", "width": 2},
                 opacity=0.5,
-                name=f"Distance {i+1}: {distances[i]:.3f} km",
+                name=f"Distance {i + 1}: {distances[i]:.3f} km",
                 showlegend=False,
             )
         )
@@ -216,9 +219,9 @@ def create_plotly_3d_map(locations, distances, estimated_position):
                 y=[lat, estimated_position[0]],
                 z=[0, 0],
                 mode="lines",
-                line=dict(color="purple", width=3),
+                line={"color": "purple", "width": 3},
                 opacity=0.7,
-                name=f"Path {i+1}",
+                name=f"Path {i + 1}",
                 showlegend=False,
             )
         )
@@ -226,13 +229,13 @@ def create_plotly_3d_map(locations, distances, estimated_position):
     # Set up the layout
     fig.update_layout(
         title="3D Sensor Triangulation Visualization",
-        scene=dict(
-            xaxis_title="Longitude",
-            yaxis_title="Latitude",
-            zaxis_title="Elevation",
-            aspectmode="data",
-        ),
-        margin=dict(l=0, r=0, b=0, t=40),
+        scene={
+            "xaxis_title": "Longitude",
+            "yaxis_title": "Latitude",
+            "zaxis_title": "Elevation",
+            "aspectmode": "data",
+        },
+        margin={"l": 0, "r": 0, "b": 0, "t": 40},
     )
 
     return fig

@@ -3,9 +3,10 @@
 Streamlit app for ocean sensor triangulation.
 """
 
-import streamlit as st
 import pandas as pd
-from releasefinder.plot import plot_cartopy_map, create_plotly_3d_map
+import streamlit as st
+
+from releasefinder.plot import create_plotly_3d_map, plot_cartopy_map
 from releasefinder.triangulation import (
     find_optimal_location,
     great_circle_distance,
@@ -80,7 +81,7 @@ def main():
 
     st.title("Ocean Sensor Triangulation Tool")
     st.markdown("""
-    This application helps locate an acoustic release/a sensor dropped in the ocean using triangulation 
+    This application helps locate an acoustic release/a sensor dropped in the ocean using triangulation
     from multiple known locations and their measured distances to the sensor.
     """)
 
@@ -118,7 +119,7 @@ def main():
                 elif use_example:
                     df = load_example_data()
             except Exception as e:
-                st.error(f"Error loading CSV file: {str(e)}")
+                st.error(f"Error loading CSV file: {e!s}")
 
         # Enter anchor-cut position
         anchor_checkbox = st.checkbox("Anchor-cut position")
@@ -206,7 +207,11 @@ def main():
             try:
                 # Prepare data for calculation
                 locations = list(
-                    zip(calculation_df["Latitude"], calculation_df["Longitude"])
+                    zip(
+                        calculation_df["Latitude"],
+                        calculation_df["Longitude"],
+                        strict=False,
+                    )
                 )
                 slant_ranges = list(calculation_df["Distance (km)"])
                 # Slant range -> horizontal distance using the water depth
@@ -241,7 +246,9 @@ def main():
                 # Create individual distance errors for each location
                 error_df = pd.DataFrame(
                     {
-                        "Location": [f"Location {i+1}" for i in range(len(locations))],
+                        "Location": [
+                            f"Location {i + 1}" for i in range(len(locations))
+                        ],
                         "Slant Range (km)": slant_ranges,
                         "Horizontal Distance (km)": distances,
                         "Calculated Distance (km)": [
@@ -298,32 +305,32 @@ def main():
                 )
 
             except Exception as e:
-                st.error(f"Error in calculation: {str(e)}")
+                st.error(f"Error in calculation: {e!s}")
                 st.error("Please check your input data and try again.")
 
     # Information section
     with st.expander("About This Tool"):
         st.markdown("""
         ### How It Works
-        
-        This tool uses trilateration and optimization to find the most likely position 
+
+        This tool uses trilateration and optimization to find the most likely position
         of a sensor dropped in the ocean. The algorithm:
-        
+
         1. Takes multiple known locations and their distances to the sensor
         2. Uses the Haversine formula to calculate great-circle distances on Earth
-        3. Employs numerical optimization to find the position that minimizes the error 
+        3. Employs numerical optimization to find the position that minimizes the error
            between measured and calculated distances
         4. Visualizes the result using interactive maps and plots
-        
+
         ### Tips for Accurate Results
-        
+
         - Use at least 3 different measurement locations for reliable triangulation
         - Ensure distance measurements are as accurate as possible
         - Distribute measurement locations around the area where the sensor might be
         - Check the error analysis to verify the quality of the solution
-        
+
         ### Use Cases
-        
+
         - Locating underwater sensors, buoys, or equipment
         - Oceanic research and exploration
         - Search and rescue operations at sea

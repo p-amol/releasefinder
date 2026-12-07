@@ -4,7 +4,7 @@ Core functions for ocean sensor triangulation.
 """
 
 import math
-import numpy as np
+
 from scipy.optimize import minimize
 
 
@@ -73,14 +73,16 @@ def horizontal_distances(slant_ranges, depths):
         ValueError: If any depth is greater than its slant range
     """
     bad_rows = [
-        i + 1 for i, (s, d) in enumerate(zip(slant_ranges, depths)) if d > s
+        i + 1
+        for i, (s, d) in enumerate(zip(slant_ranges, depths, strict=False))
+        if d > s
     ]
     if bad_rows:
         raise ValueError(
             "Depth is greater than the measured distance in row(s) "
             + ", ".join(str(r) for r in bad_rows)
         )
-    return [math.sqrt(s**2 - d**2) for s, d in zip(slant_ranges, depths)]
+    return [math.sqrt(s**2 - d**2) for s, d in zip(slant_ranges, depths, strict=False)]
 
 
 def mean_squared_error(x, locations, distances):
@@ -97,7 +99,7 @@ def mean_squared_error(x, locations, distances):
     """
     squared_errors = []
 
-    for location, distance in zip(locations, distances):
+    for location, distance in zip(locations, distances, strict=False):
         calc_distance = great_circle_distance(x[0], x[1], location[0], location[1])
         squared_errors.append((calc_distance - distance) ** 2)
 
@@ -116,18 +118,7 @@ def find_optimal_location(locations, distances):
         Optimal coordinates [latitude, longitude]
     """
     # Use the closest measurement point as initial guess
-    # min_distance_idx = np.argmin(distances)
-    # initial_location = locations[min_distance_idx]
-    min_distance = float("inf")
-    closest_location = None
-    ii = 0
-    for member in distances:
-        if member < min_distance:
-            min_distance = member
-            closest_location = locations[ii]
-        ii += 1
-
-    initial_location = closest_location
+    initial_location = locations[distances.index(min(distances))]
 
     # Use optimization to find the best location
     result = minimize(

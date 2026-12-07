@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-streamlit_testing = pytest.importorskip("streamlit.testing.v1")
-
 import releasefinder
+
+streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 APP = Path(releasefinder.__file__).with_name("app.py")
 
