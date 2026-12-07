@@ -73,6 +73,8 @@ class Fix:
     # Covariance of (east, north) in m^2 per m^2 of range variance: multiply
     # by sigma**2 for ranges with random errors of sigma metres.
     covariance: np.ndarray
+    # Direction from the release to each station, clockwise from north.
+    station_bearings_deg: tuple[float, ...]
     # The best fit on the other side of the line through the stations, if
     # that is a different position (see ``locate``).
     alternative: Fix | None = None
@@ -291,7 +293,8 @@ def locate(
     The fit is refined from a starting point on each side of the line through
     the stations, and the better result is returned. If the other side has a
     distinct minimum of its own, it is returned as ``Fix.alternative``: with
-    the stations nearly in a line it can fit almost as well.
+    the stations nearly in a line it can fit almost as well (see
+    ``geometry_warnings``).
 
     Args:
         lats, lons: Ship (transducer) positions in decimal degrees.
@@ -336,6 +339,9 @@ def locate(
             iterations=s.iterations,
             converged=s.converged,
             covariance=_inverse_2x2(s.jacobian.T @ s.jacobian),
+            station_bearings_deg=tuple(
+                math.degrees(math.atan2(de, dn)) % 360 for de, dn in ships[:, :2] - s.p
+            ),
             alternative=alternative,
         )
 
@@ -358,3 +364,85 @@ def _inverse_2x2(m: np.ndarray) -> np.ndarray:
     if det <= 1e-12 * (a * c):
         return np.full((2, 2), math.inf)
     return np.array([[c, -b], [-b, a]]) / det
+
+
+# --- Geometry warnings ---------------------------------------------------------
+
+# Warn when the error ellipse is this many times longer than it is wide.
+ELONGATION_LIMIT = 3.0
+# Warn about the mirror-image solution when it fits worse by less than this,
+# measured as delta = (SSR_other - SSR_best) / sigma**2 (SSR: sum of squared
+# residuals). Noise e changes the difference mainly through 2 b.e, where b is
+# the other side's noise-free misfit; its variance is 4 sigma**2 |b|**2, so
+# the chance that noise alone makes the wrong side fit better is about
+# Phi(-sqrt(delta) / 2). That is 1% at delta = 21.6.
+MIRROR_MIN_DELTA = 21.6
+
+
+@dataclass(frozen=True)
+class GeometryWarning:
+    """A weakness of the survey layout, with a stable code for programs."""
+
+    code: str  # "one_sided", "elongated" or "mirror"
+    message: str
+
+
+def geometry_warnings(fix: Fix, range_sigma_m: float) -> list[GeometryWarning]:
+    """
+    Check how well the survey layout pins down the release.
+
+    Args:
+        fix: The result of ``locate``.
+        range_sigma_m: Typical random error of one slant range, in metres.
+
+    Returns:
+        Warnings, in order of how badly they affect the result: an empty list
+        for a well-surrounded release.
+    """
+    warnings = []
+
+    if fix.alternative is not None:
+        ssr = float(fix.residuals_m @ fix.residuals_m)
+        alt = fix.alternative
+        delta = (float(alt.residuals_m @ alt.residuals_m) - ssr) / range_sigma_m**2
+        if delta < MIRROR_MIN_DELTA:
+            east, north, _ = LocalFrame(fix.lat, fix.lon).to_local(alt.lat, alt.lon)
+            warnings.append(
+                GeometryWarning(
+                    "mirror",
+                    f"A mirror-image position {math.hypot(east, north):.0f} m away, "
+                    f"at {alt.lat:.6f}, {alt.lon:.6f} on the other side of the "
+                    "ship track, fits almost as well: the ranges cannot reliably "
+                    "tell which side the release is on. Add a range from well off "
+                    "the track.",
+                )
+            )
+
+    ellipse = fix.error_ellipse(range_sigma_m)
+    if ellipse.semi_major_m > ELONGATION_LIMIT * ellipse.semi_minor_m:
+        warnings.append(
+            GeometryWarning(
+                "elongated",
+                f"The position is much less certain along bearing "
+                f"{ellipse.azimuth_deg:.0f}\N{DEGREE SIGN} than across it "
+                f"(95% ellipse {2 * ellipse.semi_major_m:.0f} m by "
+                f"{2 * ellipse.semi_minor_m:.0f} m). Add a range from a "
+                "different direction.",
+            )
+        )
+
+    bearings = sorted(fix.station_bearings_deg)
+    # Gaps between neighbouring bearings, including the one across north.
+    following = bearings[1:] + bearings[:1]
+    gaps = [(b - a) % 360 for a, b in zip(bearings, following, strict=True)]
+    if max(gaps) > 180:
+        warnings.append(
+            GeometryWarning(
+                "one_sided",
+                f"All ranges were taken from one side of the release (no ship "
+                f"within a {max(gaps):.0f}\N{DEGREE SIGN} arc). Add a range "
+                "from the opposite side.",
+            )
+        )
+
+    return warnings

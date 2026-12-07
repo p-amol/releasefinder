@@ -27,6 +27,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
 - `locate()` refines from both sides of the line through the ship positions
   and keeps the better fit; a distinct minimum on the other side is returned
   as `Fix.alternative`.
+- `geometry_warnings(fix, range_sigma_m)`: warns when all ranges come from
+  one side of the release, when the error ellipse is more than 3 times longer
+  than it is wide, and when the mirror-image solution fits too nearly as well
+  to rule out. `Fix.station_bearings_deg` gives the direction to each ship.
 
 ### Fixed
 

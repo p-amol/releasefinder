@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from releasefinder.geodesy import LocalFrame, geodetic_to_ecef
-from releasefinder.solver import Fix, locate
+from releasefinder.solver import Fix, geometry_warnings, locate
 
 TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
 
@@ -111,7 +111,16 @@ def test_example_survey_close_to_prototype():
 
 def fix_with_covariance(cov):
     """A Fix with a chosen covariance, to test the ellipse arithmetic alone."""
-    return Fix(0.0, 0.0, 0.0, np.zeros(3), 1, True, np.array(cov, dtype=float))
+    return Fix(
+        lat=0.0,
+        lon=0.0,
+        depth_m=0.0,
+        residuals_m=np.zeros(3),
+        iterations=1,
+        converged=True,
+        covariance=np.array(cov, dtype=float),
+        station_bearings_deg=(0.0, 120.0, 240.0),
+    )
 
 
 ONE_SIGMA = 1 - math.exp(-0.5)  # the confidence at which k = 1
@@ -260,3 +269,81 @@ def test_bent_track_picks_the_right_side(bend_m, seed):
     fix = locate(lats, lons, ranges, depth_m=4000)
     assert np.linalg.norm(east_north(frame, fix)) < 50
     assert fix.alternative.rms_m > fix.rms_m
+
+
+# --- Geometry warnings ---------------------------------------------------------
+
+
+def codes(fix, sigma=5.0):
+    return [w.code for w in geometry_warnings(fix, sigma)]
+
+
+def test_no_warnings_when_ships_surround_release():
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000, n=4)
+    assert codes(locate(lats, lons, ranges, depth_m=4000)) == []
+
+
+def test_example_survey_has_no_warnings():
+    case = json.loads((TESTDATA / "example_equator.json").read_text())
+    st = case["stations"]
+    fix = locate(
+        [s["lat"] for s in st],
+        [s["lon"] for s in st],
+        [s["slant_range_km"] * 1000 for s in st],
+        depth_m=case["depth_km"] * 1000,
+    )
+    assert codes(fix) == []
+
+
+def test_bearings_point_from_release_to_ships():
+    lats, lons, ranges = survey(
+        30.0, 20.0, depth_m=4000, radius_m=6000, bearings_deg=[10, 135, 300]
+    )
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    # survey() places ships with a rough 111 km per degree: about 0.2 deg out.
+    assert fix.station_bearings_deg == pytest.approx((10, 135, 300), abs=0.5)
+
+
+@pytest.mark.parametrize(
+    ("bearings_deg", "expected"),
+    [
+        ([45, 90, 135], ["one_sided"]),  # one side, but a fair spread
+        ([75, 90, 105], ["elongated", "one_sided"]),  # one side, narrow spread
+    ],
+)
+def test_one_sided_and_elongated(bearings_deg, expected):
+    lats, lons, ranges = survey(
+        30.0, 20.0, depth_m=4000, radius_m=6000, bearings_deg=bearings_deg
+    )
+    assert codes(locate(lats, lons, ranges, depth_m=4000)) == expected
+
+
+def test_straight_track_warns_of_mirror():
+    lats, lons, ranges, _ = track_survey(30.0, 20.0, 4000, 3000, [-4000, 0, 4000])
+    warnings = geometry_warnings(locate(lats, lons, ranges, depth_m=4000), 5.0)
+    assert warnings[0].code == "mirror"
+    assert "6000 m away" in warnings[0].message
+
+
+def test_mirror_warning_is_trustworthy():
+    """
+    Monte Carlo against known truth over slightly bent tracks: whenever there
+    is no mirror warning the solver must have chosen the right side, and the
+    warning must fire for the cases where it chose wrongly.
+    """
+    quiet = quiet_wrong = wrong = wrong_warned = 0
+    for bend_m in (5, 10, 20, 30, 50):
+        for seed in range(100):
+            lats, lons, ranges, frame = track_survey(
+                30.0, 20.0, 4000, 3000, [-4000, 0, 4000], bend_m, 5.0, seed
+            )
+            fix = locate(lats, lons, ranges, depth_m=4000)
+            on_wrong_side = np.linalg.norm(east_north(frame, fix)) > 1000
+            warned = "mirror" in codes(fix)
+            quiet += not warned
+            quiet_wrong += on_wrong_side and not warned
+            wrong += on_wrong_side
+            wrong_warned += on_wrong_side and warned
+    assert quiet > 150  # the test means something: many fixes go unwarned
+    assert quiet_wrong == 0
+    assert wrong > 20 and wrong_warned == wrong
