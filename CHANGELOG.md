@@ -14,6 +14,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
   `lonlat.dat` survey) and a pytest suite that checks against it.
 - CI workflow for lint and tests.
 - `docs/roadmap.md` with the method review and development plan.
+- `releasefinder.geodesy`: exact local east/north/up frame (WGS84, via ECEF),
+  accurate to millimetres at any latitude and across the ±180° meridian.
+- `releasefinder.solver.locate()`: fits measured slant ranges directly in the
+  local frame (Levenberg-Marquardt from a closed-form first estimate). Ranges
+  taken overhead, even slightly shorter than the depth, are now usable. Not yet
+  used by the app.
 
 ### Fixed
 
