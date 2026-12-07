@@ -13,3 +13,9 @@ All notable changes to `releasefinder` are documented in this file. The format i
 - Shared test case `testdata/example_equator.json` (from the original
   `lonlat.dat` survey) and a pytest suite that checks against it.
 - CI workflow for lint and tests.
+- `docs/roadmap.md` with the method review and development plan.
+
+### Fixed
+
+- A bathymetry load failure in the map plot raised `NameError` instead of
+  falling back to the basic ocean map.
