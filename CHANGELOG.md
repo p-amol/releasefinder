@@ -20,6 +20,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   local frame (Levenberg-Marquardt from a closed-form first estimate). Ranges
   taken overhead, even slightly shorter than the depth, are now usable. Not yet
   used by the app.
+- `Fix.error_ellipse(range_sigma_m, confidence=0.95)`: size and orientation
+  of the region that contains the release with the given probability, from
+  the position covariance `sigma² (JᵀJ)⁻¹`. Checked by Monte Carlo against
+  synthetic surveys with known truth.
 
 ### Fixed
 

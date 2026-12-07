@@ -35,6 +35,7 @@ languages without a numerical library.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 import numpy as np
@@ -42,6 +43,21 @@ import numpy as np
 from releasefinder.geodesy import WGS84_A, LocalFrame
 
 MIN_STATIONS = 3
+
+
+@dataclass(frozen=True)
+class ErrorEllipse:
+    """
+    Region that contains the true release position with a given probability.
+
+    ``azimuth_deg`` is the direction of the long axis, clockwise from north,
+    between 0 and 180 (an axis has no front or back).
+    """
+
+    semi_major_m: float
+    semi_minor_m: float
+    azimuth_deg: float
+    confidence: float
 
 
 @dataclass(frozen=True)
@@ -54,11 +70,51 @@ class Fix:
     residuals_m: np.ndarray  # measured minus predicted slant range, per station
     iterations: int
     converged: bool
+    # Covariance of (east, north) in m^2 per m^2 of range variance: multiply
+    # by sigma**2 for ranges with random errors of sigma metres.
+    covariance: np.ndarray
 
     @property
     def rms_m(self) -> float:
         """Root-mean-square misfit between measured and predicted ranges."""
         return float(np.sqrt(np.mean(self.residuals_m**2)))
+
+    def error_ellipse(
+        self, range_sigma_m: float, confidence: float = 0.95
+    ) -> ErrorEllipse:
+        """
+        Error ellipse of the position for ranges with random errors of
+        ``range_sigma_m`` (one standard deviation).
+
+        The position error is approximately Gaussian with covariance
+        C = sigma**2 * covariance. Points d with d^T C^-1 d <= k**2 form an
+        ellipse whose semi-axes are k * sqrt(eigenvalues of C). For two
+        dimensions d^T C^-1 d follows a chi-squared distribution with two
+        degrees of freedom, P(<= k**2) = 1 - exp(-k**2 / 2), so
+        k = sqrt(-2 ln(1 - confidence)): 2.45 for 95%.
+
+        Only random range errors are covered: a wrong depth or sound speed
+        shifts the position by an amount the ellipse does not include.
+        """
+        if not 0 < confidence < 1:
+            raise ValueError("confidence must be between 0 and 1")
+        k = math.sqrt(-2 * math.log(1 - confidence))
+        if not np.all(np.isfinite(self.covariance)):
+            return ErrorEllipse(math.inf, math.inf, math.nan, confidence)
+        (a, b), (_, c) = self.covariance * range_sigma_m**2
+        # Eigenvalues of the symmetric 2x2 matrix [[a, b], [b, c]].
+        mean = (a + c) / 2
+        spread = math.hypot((a - c) / 2, b)
+        major, minor = mean + spread, max(mean - spread, 0.0)
+        # Direction of the major axis: angle from east, anticlockwise, is
+        # atan2(2b, a - c) / 2; azimuth is measured from north, clockwise.
+        from_east = math.degrees(math.atan2(2 * b, a - c)) / 2
+        return ErrorEllipse(
+            semi_major_m=k * math.sqrt(major),
+            semi_minor_m=k * math.sqrt(minor),
+            azimuth_deg=(90 - from_east) % 180,
+            confidence=confidence,
+        )
 
 
 def _release_position(east: float, north: float, depth_m: float) -> np.ndarray:
@@ -132,8 +188,9 @@ def locate(
         tolerance_m: Stop when a step moves the estimate less than this.
 
     Returns:
-        A ``Fix`` with the position, the per-station residuals and how the
-        iteration ended.
+        A ``Fix`` with the position, the per-station residuals, how the
+        iteration ended and the position's covariance (see
+        ``Fix.error_ellipse``).
     """
     lats, lons = list(lats), list(lons)
     ranges = np.asarray(slant_ranges_m, dtype=float)
@@ -190,4 +247,22 @@ def locate(
         residuals_m=residuals,
         iterations=iterations,
         converged=converged,
+        covariance=_inverse_2x2(jac.T @ jac),
     )
+
+
+def _inverse_2x2(m: np.ndarray) -> np.ndarray:
+    """
+    Inverse of a symmetric 2x2 matrix, written out so it ports directly.
+
+    Linearising around the solution, a small change dS in the ranges moves
+    the position by (J^T J)^-1 J^T dS. If the range errors are independent
+    with variance sigma**2, the position's covariance is therefore
+    sigma**2 (J^T J)^-1. A singular J^T J (all stations on one line through
+    the release) leaves a direction unconstrained: infinite variance.
+    """
+    (a, b), (_, c) = m
+    det = a * c - b * b
+    if det <= 1e-12 * (a * c):
+        return np.full((2, 2), math.inf)
+    return np.array([[c, -b], [-b, a]]) / det
