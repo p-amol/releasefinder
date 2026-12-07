@@ -73,6 +73,9 @@ class Fix:
     # Covariance of (east, north) in m^2 per m^2 of range variance: multiply
     # by sigma**2 for ranges with random errors of sigma metres.
     covariance: np.ndarray
+    # The best fit on the other side of the line through the stations, if
+    # that is a different position (see ``locate``).
+    alternative: Fix | None = None
 
     @property
     def rms_m(self) -> float:
@@ -102,17 +105,13 @@ class Fix:
         if not np.all(np.isfinite(self.covariance)):
             return ErrorEllipse(math.inf, math.inf, math.nan, confidence)
         (a, b), (_, c) = self.covariance * range_sigma_m**2
-        # Eigenvalues of the symmetric 2x2 matrix [[a, b], [b, c]].
-        mean = (a + c) / 2
-        spread = math.hypot((a - c) / 2, b)
-        major, minor = mean + spread, max(mean - spread, 0.0)
-        # Direction of the major axis: angle from east, anticlockwise, is
-        # atan2(2b, a - c) / 2; azimuth is measured from north, clockwise.
-        from_east = math.degrees(math.atan2(2 * b, a - c)) / 2
+        major, minor, from_east = _symmetric_2x2_eigen(a, b, c)
         return ErrorEllipse(
             semi_major_m=k * math.sqrt(major),
             semi_minor_m=k * math.sqrt(minor),
-            azimuth_deg=(90 - from_east) % 180,
+            # from_east is anticlockwise from east; azimuth is clockwise
+            # from north.
+            azimuth_deg=(90 - math.degrees(from_east)) % 180,
             confidence=confidence,
         )
 
@@ -144,9 +143,50 @@ def _predicted_ranges(ships: np.ndarray, east: float, north: float, depth_m: flo
     return rho, jacobian
 
 
-def _linear_first_estimate(ships: np.ndarray, ranges: np.ndarray) -> np.ndarray:
+# Stations whose spread across their main axis is less than this fraction of
+# their spread along it are treated as lying in a line.
+LINE_RATIO = 0.05
+# Two refinements that end closer than this have found the same minimum.
+SAME_MINIMUM_M = 1.0
+
+
+def _symmetric_2x2_eigen(a: float, b: float, c: float):
     """
-    Closed-form estimate of (east, north) from differences of squared ranges.
+    Eigen-decomposition of the symmetric matrix [[a, b], [b, c]].
+
+    Returns (larger eigenvalue, smaller eigenvalue, angle of the larger one's
+    eigenvector, in radians anticlockwise from the first axis). Written out
+    in closed form so it ports without a numerical library.
+    """
+    mean = (a + c) / 2
+    spread = math.hypot((a - c) / 2, b)
+    return mean + spread, max(mean - spread, 0.0), math.atan2(2 * b, a - c) / 2
+
+
+def _station_axes(horiz: np.ndarray):
+    """
+    Centre and principal axes of the stations' horizontal positions.
+
+    Returns (centre, along, across, along_sd, across_sd): ``along`` is the
+    unit vector in the direction the stations are most spread out, ``across``
+    is perpendicular to it, and the sd values are the RMS spreads along each.
+    """
+    centre = horiz.mean(axis=0)
+    d = horiz - centre
+    big, small, angle = _symmetric_2x2_eigen(
+        float(np.mean(d[:, 0] ** 2)),
+        float(np.mean(d[:, 0] * d[:, 1])),
+        float(np.mean(d[:, 1] ** 2)),
+    )
+    along = np.array([math.cos(angle), math.sin(angle)])
+    across = np.array([-along[1], along[0]])
+    return centre, along, across, math.sqrt(big), math.sqrt(small)
+
+
+def _first_estimates(ships: np.ndarray, ranges: np.ndarray, depth_m: float):
+    """
+    Two closed-form starting points for the refinement: one on each side of
+    the line through the stations.
 
     For each station, |s_i - r|**2 = S_i**2. Subtracting the average of these
     equations cancels every term quadratic in r, including the unknown depth,
@@ -154,18 +194,86 @@ def _linear_first_estimate(ships: np.ndarray, ranges: np.ndarray) -> np.ndarray:
 
         2 (s_i - mean(s)) . r = (|s_i|**2 - mean |s|**2) - (S_i**2 - mean S**2)
 
-    (ignoring the small differences in ship height). Solved by linear least
-    squares. If the stations are in a line the equations do not determine the
-    position; fall back to the middle of the stations.
+    (ignoring the small differences in ship height), solved by linear least
+    squares.
+
+    If the stations lie in a line those equations only fix the position
+    *along* the line: the ranges cannot tell which side of the line the
+    release is on, and solving them anyway amplifies rounding errors into
+    nonsense. Then, with t_i the stations' positions along the line and the
+    release at alpha along and beta across, the ranges give
+    (t_i - alpha)**2 + beta**2 + depth**2 = S_i**2, so
+
+        alpha from the same differencing as above, in one dimension, and
+        beta**2 = mean(S_i**2 - depth**2 - (t_i - alpha)**2).
+
+    The second start is the first reflected across the line: near-linear
+    station layouts have a second, mirror-image minimum there.
     """
     horiz = ships[:, :2]
-    a = 2 * (horiz - horiz.mean(axis=0))
-    sq = np.sum(horiz**2, axis=1)
-    b = (sq - sq.mean()) - (ranges**2 - np.mean(ranges**2))
-    solution, _, rank, _ = np.linalg.lstsq(a, b, rcond=None)
-    if rank < 2:
-        return horiz.mean(axis=0)
-    return solution
+    centre, along, across, along_sd, across_sd = _station_axes(horiz)
+    sq_ranges = ranges**2 - np.mean(ranges**2)
+    if across_sd < LINE_RATIO * along_sd:
+        t = (horiz - centre) @ along  # mean(t) is 0
+        alpha = float(np.sum(t * (t**2 - np.mean(t**2) - sq_ranges)) / (2 * t @ t))
+        beta_sq = float(np.mean(ranges**2 - depth_m**2 - (t - alpha) ** 2))
+        p = centre + alpha * along + math.sqrt(max(beta_sq, 0.0)) * across
+    else:
+        a = 2 * (horiz - centre)
+        sq = np.sum(horiz**2, axis=1)
+        p, *_ = np.linalg.lstsq(a, (sq - sq.mean()) - sq_ranges, rcond=None)
+    offset = (p - centre) @ across
+    return p, p - 2 * offset * across
+
+
+@dataclass(frozen=True)
+class _Solution:
+    p: np.ndarray  # (east, north)
+    residuals: np.ndarray
+    jacobian: np.ndarray
+    cost: float  # sum of squared residuals
+    iterations: int
+    converged: bool
+
+
+def _refine(ships, ranges, depth_m, p, max_iterations, tolerance_m) -> _Solution:
+    """Levenberg-Marquardt refinement of (east, north) from the start ``p``."""
+
+    def misfit(p):
+        rho, jac = _predicted_ranges(ships, p[0], p[1], depth_m)
+        residuals = ranges - rho
+        return residuals, jac, float(residuals @ residuals)
+
+    residuals, jac, cost = misfit(p)
+    damping = 1e-3
+    converged = False
+    iterations = 0
+    while iterations < max_iterations:
+        iterations += 1
+        # Gauss-Newton: linearise rho around p and solve for the step that
+        # best removes the residuals:  (J^T J) step = J^T residuals.
+        # Levenberg-Marquardt adds damping to the diagonal: small damping is
+        # a full Gauss-Newton step, large damping a short, cautious one.
+        jtj = jac.T @ jac
+        inverse = _inverse_2x2(jtj + damping * np.diag(np.diag(jtj)))
+        if not np.all(np.isfinite(inverse)):
+            break  # a direction with no information: cannot step
+        step = inverse @ (jac.T @ residuals)
+        if np.linalg.norm(step) < tolerance_m:
+            # The best step is negligible: we are at the minimum. (Checking
+            # before trying the step matters: at the minimum, rounding makes
+            # tiny steps look "not better", and rejecting them would only
+            # inflate the damping for no gain.)
+            converged = True
+            break
+        trial = misfit(p + step)
+        if trial[2] < cost:  # better: accept, and trust the linearisation more
+            p = p + step
+            residuals, jac, cost = trial
+            damping = max(damping / 10, 1e-12)
+        else:  # worse: reject, and take a shorter step next time
+            damping *= 10
+    return _Solution(p, residuals, jac, cost, iterations, converged)
 
 
 def locate(
@@ -179,6 +287,11 @@ def locate(
 ) -> Fix:
     """
     Find the release position that best fits the measured slant ranges.
+
+    The fit is refined from a starting point on each side of the line through
+    the stations, and the better result is returned. If the other side has a
+    distinct minimum of its own, it is returned as ``Fix.alternative``: with
+    the stations nearly in a line it can fit almost as well.
 
     Args:
         lats, lons: Ship (transducer) positions in decimal degrees.
@@ -204,51 +317,30 @@ def locate(
         [frame.to_local(lat, lon) for lat, lon in zip(lats, lons, strict=True)]
     )
 
-    p = _linear_first_estimate(ships, ranges)
-
-    def misfit(p):
-        rho, jac = _predicted_ranges(ships, p[0], p[1], depth_m)
-        residuals = ranges - rho
-        return residuals, jac, float(residuals @ residuals)
-
-    residuals, jac, cost = misfit(p)
-    damping = 1e-3
-    converged = False
-    iterations = 0
-    while iterations < max_iterations:
-        iterations += 1
-        # Gauss-Newton: linearise rho around p and solve for the step that
-        # best removes the residuals:  (J^T J) step = J^T residuals.
-        # Levenberg-Marquardt adds damping to the diagonal: small damping is
-        # a full Gauss-Newton step, large damping a short, cautious one.
-        jtj = jac.T @ jac
-        step = np.linalg.solve(jtj + damping * np.diag(np.diag(jtj)), jac.T @ residuals)
-        if np.linalg.norm(step) < tolerance_m:
-            # The best step is negligible: we are at the minimum. (Checking
-            # before trying the step matters: at the minimum, rounding makes
-            # tiny steps look "not better", and rejecting them would only
-            # inflate the damping for no gain.)
-            converged = True
-            break
-        trial = misfit(p + step)
-        if trial[2] < cost:  # better: accept, and trust the linearisation more
-            p = p + step
-            residuals, jac, cost = trial
-            damping = max(damping / 10, 1e-12)
-        else:  # worse: reject, and take a shorter step next time
-            damping *= 10
-
-    release = _release_position(p[0], p[1], depth_m)
-    lat, lon, height = frame.to_geographic(*release)
-    return Fix(
-        lat=lat,
-        lon=lon,
-        depth_m=-height,
-        residuals_m=residuals,
-        iterations=iterations,
-        converged=converged,
-        covariance=_inverse_2x2(jac.T @ jac),
+    best, other = sorted(
+        (
+            _refine(ships, ranges, depth_m, start, max_iterations, tolerance_m)
+            for start in _first_estimates(ships, ranges, depth_m)
+        ),
+        key=lambda s: s.cost,
     )
+
+    def to_fix(s: _Solution, alternative: Fix | None = None) -> Fix:
+        release = _release_position(s.p[0], s.p[1], depth_m)
+        lat, lon, height = frame.to_geographic(*release)
+        return Fix(
+            lat=lat,
+            lon=lon,
+            depth_m=-height,
+            residuals_m=s.residuals,
+            iterations=s.iterations,
+            converged=s.converged,
+            covariance=_inverse_2x2(s.jacobian.T @ s.jacobian),
+            alternative=alternative,
+        )
+
+    distinct = np.linalg.norm(best.p - other.p) > SAME_MINIMUM_M
+    return to_fix(best, to_fix(other) if distinct else None)
 
 
 def _inverse_2x2(m: np.ndarray) -> np.ndarray:

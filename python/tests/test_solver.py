@@ -184,3 +184,79 @@ def test_ellipse_contains_truth_95_percent_of_the_time(bearings_deg):
         inside += d @ np.linalg.inv(fix.covariance * sigma**2) @ d <= k2
     # Binomial standard deviation is sqrt(0.95 * 0.05 / 400) = 1.1%.
     assert 0.91 < inside / trials < 0.99
+
+
+# --- Ships in a line and the mirror-image solution ---------------------------
+
+
+def track_survey(lat, lon, depth_m, east_m, norths_m, bend_m=0.0, noise_m=0.0, seed=0):
+    """
+    Ships on a north-south track ``east_m`` east of a known release, bowed a
+    further ``bend_m`` east at the ends (a parabola). Returns (lats, lons,
+    ranges, frame), with ``frame`` centred on the release.
+    """
+    frame = LocalFrame(lat, lon)
+    release = geodetic_to_ecef(lat, lon, -depth_m)
+    rng = random.Random(seed)
+    span = max(abs(n) for n in norths_m)
+    lats, lons, ranges = [], [], []
+    for north in norths_m:
+        ship_lat, ship_lon, _ = frame.to_geographic(
+            east_m + bend_m * (north / span) ** 2, north
+        )
+        lats.append(ship_lat)
+        lons.append(ship_lon)
+        ship = geodetic_to_ecef(ship_lat, ship_lon)
+        ranges.append(math.dist(ship, release) + rng.gauss(0, noise_m))
+    return lats, lons, ranges, frame
+
+
+def east_north(frame, fix):
+    return np.array(frame.to_local(fix.lat, fix.lon)[:2])
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon", "norths"),
+    [
+        (30.0, 20.0, [-4000, 0, 4000]),
+        (30.0, 20.0, [-4000, -2000, 0, 2000, 4000]),
+        (-60.0, 179.99, [-4000, 0, 4000]),
+    ],
+    ids=["three", "five", "southern-antimeridian"],
+)
+def test_straight_track_gives_truth_and_its_mirror(lat, lon, norths):
+    """
+    Ships in a line cannot tell which side of it the release is on: the truth
+    and its reflection across the track fit equally well, and both must be
+    found. (Before the two-sided search, this survey gave a position
+    18,500 km away.)
+    """
+    lats, lons, ranges, frame = track_survey(lat, lon, 4000, 3000, norths)
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    assert fix.alternative is not None
+    found = sorted(
+        [east_north(frame, fix), east_north(frame, fix.alternative)],
+        key=lambda p: p[0],
+    )
+    assert found[0] == pytest.approx([0, 0], abs=0.01)  # the truth
+    assert found[1] == pytest.approx([6000, 0], abs=0.01)  # its mirror image
+    assert fix.rms_m < 0.001 and fix.alternative.rms_m < 0.001
+
+
+def test_release_directly_under_the_track():
+    lats, lons, ranges, frame = track_survey(30.0, 20.0, 4000, 0, [-4000, 0, 4000])
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    assert east_north(frame, fix) == pytest.approx([0, 0], abs=0.01)
+    assert fix.alternative is None  # no other side to be on
+
+
+@pytest.mark.parametrize("bend_m", [30, 300])
+@pytest.mark.parametrize("seed", range(10))
+def test_bent_track_picks_the_right_side(bend_m, seed):
+    """A track bent by even 30 m over 8 km tells the sides apart, given 5 m noise."""
+    lats, lons, ranges, frame = track_survey(
+        30.0, 20.0, 4000, 3000, [-4000, 0, 4000], bend_m, noise_m=5.0, seed=seed
+    )
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    assert np.linalg.norm(east_north(frame, fix)) < 50
+    assert fix.alternative.rms_m > fix.rms_m
