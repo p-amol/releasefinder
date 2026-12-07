@@ -1,0 +1,52 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "releasefinder"
+dynamic = ["version"]
+description = "Locate an acoustic release or seafloor transponder from ship slant ranges"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [{ name = "P. Amol", email = "prakashamol@gmail.com" }]
+keywords = ["acoustic release", "mooring", "trilateration", "oceanography"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering",
+]
+dependencies = [
+  "numpy",
+  "scipy",
+  "pandas",
+  "matplotlib",
+  "cartopy",
+  "plotly",
+  "streamlit",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+
+[project.scripts]
+releasefinder = "releasefinder.__main__:main"
+
+[project.urls]
+Homepage = "https://github.com/p-amol/releasefinder"
+Issues = "https://github.com/p-amol/releasefinder/issues"
+
+[tool.hatch.version]
+path = "src/releasefinder/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/releasefinder"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
