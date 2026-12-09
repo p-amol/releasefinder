@@ -37,6 +37,15 @@ Then:
 To start again from scratch, delete `.venv` and repeat. After a change to
 the dependencies in `pyproject.toml`, rerun the last install line.
 
+Optional, for AI coding assistants: Streamlit's own guidance on writing
+Streamlit apps, matched to the installed version. Run from the repository
+root; it adds links in `.agents/skills/` and `.claude/skills/` that point
+into `python/.venv` (git ignores them). Nothing is downloaded.
+
+```bash
+cd .. && python/.venv/bin/streamlit skills --yes
+```
+
 ## Input
 
 One row per ship position, entered in the app or uploaded as CSV:

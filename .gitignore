@@ -13,6 +13,11 @@ htmlcov/
 coverage_html/
 .ipynb_checkpoints/
 
+# Streamlit agent skills: links into python/.venv, made by
+# `.venv/bin/streamlit skills` (see python/README.md)
+.agents/skills/developing-with-streamlit
+.claude/skills/developing-with-streamlit
+
 # Android / Gradle / Kotlin
 android/.gradle/
 android/build/
