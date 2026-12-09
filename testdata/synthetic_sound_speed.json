@@ -1,0 +1,40 @@
+{
+  "name": "synthetic_sound_speed",
+  "description": "Depth and sound-speed factor fitted: every range 1.5% long (true sound speed 1.5% slower than the deck unit assumes). Ships on 2 km and 8 km circles plus one nearly overhead, release 4700 m down at 10N 70E; the solver starts from 4800 m.",
+  "depth_km": 4.8,
+  "stations": [
+    {"lat": 10.018081903, "lon": 70.0, "slant_range_km": 5.186658},
+    {"lat": 10.009040579, "lon": 70.015798146, "slant_range_km": 5.175215},
+    {"lat": 9.990958667, "lon": 70.015797272, "slant_range_km": 5.180284},
+    {"lat": 9.981918078, "lon": 70.0, "slant_range_km": 5.184526},
+    {"lat": 9.990958667, "lon": 69.984202728, "slant_range_km": 5.191534},
+    {"lat": 10.009040579, "lon": 69.984201854, "slant_range_km": 5.184182},
+    {"lat": 10.06263543, "lon": 70.03649023, "slant_range_km": 9.406753},
+    {"lat": 9.999992003, "lon": 70.072966455, "slant_range_km": 9.416632},
+    {"lat": 9.937360337, "lon": 70.036476256, "slant_range_km": 9.409058},
+    {"lat": 9.937360337, "lon": 69.963523744, "slant_range_km": 9.421183},
+    {"lat": 9.999992003, "lon": 69.927033545, "slant_range_km": 9.413784},
+    {"lat": 10.06263543, "lon": 69.96350977, "slant_range_km": 9.423956},
+    {"lat": 10.000723275, "lon": 70.000912083, "slant_range_km": 4.771616}
+  ],
+  "options": {
+    "fit_depth": true,
+    "fit_sound_speed": true,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": 10.0,
+    "lon": 70.0,
+    "depth_km": 4.7,
+    "sound_speed_factor": 1.015,
+    "tolerance_m": 12
+  },
+  "expected": {
+    "lat": 10.000004135,
+    "lon": 70.000056952,
+    "tolerance_m": 0.01,
+    "warnings": [],
+    "depth_km": 4.6991928,
+    "sound_speed_factor": 1.01506326
+  }
+}

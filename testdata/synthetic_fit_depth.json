@@ -1,0 +1,32 @@
+{
+  "name": "synthetic_fit_depth",
+  "description": "Depth fitted: six ships on a 5 km circle plus one nearly overhead, release 3500 m down at 72N 10E; the solver starts from 3700 m.",
+  "depth_km": 3.7,
+  "stations": [
+    {"lat": 72.044808278, "lon": 10.0, "slant_range_km": 6.096261},
+    {"lat": 72.022363697, "lon": 10.125646428, "slant_range_km": 6.096415},
+    {"lat": 71.977555416, "lon": 10.125344567, "slant_range_km": 6.105503},
+    {"lat": 71.955191514, "lon": 10.0, "slant_range_km": 6.090686},
+    {"lat": 71.977555416, "lon": 9.874655433, "slant_range_km": 6.101439},
+    {"lat": 72.022363697, "lon": 9.874353572, "slant_range_km": 6.090876},
+    {"lat": 71.999103784, "lon": 10.004347083, "slant_range_km": 3.510142}
+  ],
+  "options": {
+    "fit_depth": true,
+    "fit_sound_speed": false,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": 72.0,
+    "lon": 10.0,
+    "depth_km": 3.5,
+    "tolerance_m": 14
+  },
+  "expected": {
+    "lat": 72.000016737,
+    "lon": 9.999895972,
+    "tolerance_m": 0.01,
+    "warnings": [],
+    "depth_km": 3.4956503
+  }
+}

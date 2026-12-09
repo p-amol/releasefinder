@@ -44,6 +44,11 @@ All notable changes to `releasefinder` are documented in this file. The format i
   problem, coordinates, the prototype, least squares, the solver function by
   function, uncertainty, geometry warnings, depth and sound speed, the app,
   tests and tooling, with figures drawn from the real code.
+- Shared test cases now check the new solver: `expected` holds its results,
+  and six synthetic surveys with known truth (surrounded, one-sided, straight
+  track, across ±180°, depth fitted, sound speed fitted) are made by
+  `testdata/make_synthetic.py`. The format is described in
+  `testdata/README.md`.
 
 ### Fixed
 

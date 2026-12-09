@@ -1,0 +1,30 @@
+{
+  "name": "synthetic_one_sided",
+  "description": "Three ships all to the east (bearings 75-105 deg) of a release 4000 m down at 20S 100E. Weak geometry: a long, thin error ellipse, and every range from one side.",
+  "depth_km": 4.0,
+  "stations": [
+    {"lat": -19.985963753, "lon": 100.055376982, "slant_range_km": 7.221226},
+    {"lat": -19.999990725, "lon": 100.057335548, "slant_range_km": 7.206222},
+    {"lat": -20.014018918, "lon": 100.055386794, "slant_range_km": 7.21151}
+  ],
+  "options": {
+    "fit_depth": false,
+    "fit_sound_speed": false,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": -20.0,
+    "lon": 100.0,
+    "depth_km": 4.0,
+    "tolerance_m": 62
+  },
+  "expected": {
+    "lat": -20.000203926,
+    "lon": 99.999960771,
+    "tolerance_m": 0.01,
+    "warnings": [
+      "elongated",
+      "one_sided"
+    ]
+  }
+}
