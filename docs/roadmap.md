@@ -114,11 +114,11 @@ Notes:
 - To check: whether the release model used can report its own depth or
   tilt acoustically. If so, that removes unknowns and helps a lot.
 
-### Reading the ship's GPS directly
+### Reading the ship's instruments directly (GPS, echo sounder)
 
-Instead of typing positions, the app would read the ship's position from the
-ship's own computer system, and stamp each range with the position at the
-moment of the ping (see "Survey guidance" above).
+Instead of typing positions and depths, the app would read them from the
+ship's own computer system: the GPS position at the moment of each ping (see
+"Survey guidance" above) and, if available, the echo-sounder depth.
 
 Notes (to be confirmed with the ship's technicians):
 
@@ -135,3 +135,21 @@ Notes (to be confirmed with the ship's technicians):
 - Desktop first: Python can read serial ports (`pyserial`) and network
   broadcasts (standard sockets), and parse NMEA (for example `pynmea2`). An
   Android phone could receive a network broadcast over the ship's Wi-Fi.
+
+Echo sounder (if available):
+
+- Echo sounders often send depth as NMEA sentences too (for example `$SDDPT`
+  or `$SDDBT`, depth below the transducer), over the same kinds of serial or
+  network connection; some multibeam systems use their own formats.
+- The solver needs the depth of the release below the ship's transducer:
+  water depth minus the release's height above the seafloor minus the
+  transducer's depth. The app would take the water depth from the echo
+  sounder and ask for the other two once.
+- The depth under the ship changes as it moves, while the release sits at
+  one spot. A depth logged when the ship is nearly overhead, or a log of
+  depth along the track, would be more useful than a single reading.
+- The echo sounder also assumes a sound speed. Recording which one ties in
+  with the sound-speed factor in the solver (`fit_sound_speed`).
+- Questions to ask on board: is the echo-sounder output available on the
+  network or a serial port, which sentences, the transducer depth it reports
+  depth below, and the sound speed it is set to.
