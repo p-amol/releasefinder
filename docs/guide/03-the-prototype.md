@@ -1,8 +1,9 @@
 # 3. The prototype: `triangulation.py`
 
 **File:** `python/src/releasefinder/triangulation.py` (about 130 lines).
-This is the original method, imported from the earlier project. The Streamlit
-app still uses it; the new solver (chapter 5) replaces it. It is worth
+This is the original method, imported from the earlier project. The app used
+it until roadmap step 2; the new solver (chapter 5) replaces it, and this
+module is kept for reference. It is worth
 understanding because it shows the idea in its simplest form, and because its
 weaknesses explain the design of the new solver.
 

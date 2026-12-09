@@ -381,6 +381,19 @@ def fig_ellipse():
     save(fig, "ellipse.png")
 
 
+# --- 7. The app's offline survey map ---------------------------------------------
+
+
+def fig_app_map():
+    from releasefinder.plot import survey_map
+
+    case, lats, lons, ranges, depth = example_survey()
+    fix = solver.locate(lats, lons, ranges, depth)
+    anchor = (case["anchor_drop"]["lat"], case["anchor_drop"]["lon"])
+    fig = survey_map(lats, lons, ranges, fix, anchor=anchor, range_sigma_m=5.0)
+    save(fig, "app_map.png")
+
+
 if __name__ == "__main__":
     fig_geometry()
     fig_range_circles()
@@ -388,3 +401,4 @@ if __name__ == "__main__":
     fig_cost_landscape()
     fig_mirror()
     fig_ellipse()
+    fig_app_map()

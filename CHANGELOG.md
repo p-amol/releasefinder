@@ -50,10 +50,24 @@ All notable changes to `releasefinder` are documented in this file. The format i
   `testdata/make_synthetic.py`. The format is described in
   `testdata/README.md`.
 
+### Changed
+
+- The app uses the new solver: one release depth (optionally fitted)
+  instead of a depth per row, an optional sound-speed factor, and results in
+  metres with the 95% error ellipse, geometry warnings and per-ship misfits.
+  CSV files with the old per-row `Depth (km)` column still load.
+- The app's map is drawn offline with Matplotlib alone, in true proportions
+  (range circles are round at any latitude), and shows the error ellipse and
+  any mirror-image fit.
+
+### Removed
+
+- Cartopy and the bathymetry map background, which downloaded map data at
+  run time and failed offline. A bundled background is a future idea.
+
 ### Fixed
 
+- A map that fails to draw no longer hides the results and the CSV export.
 - `locate()` returned a position thousands of kilometres away when the ship
   positions lay on a straight line. It now finds the release and its mirror
   image across the track, which fit equally well.
-- A bathymetry load failure in the map plot raised `NameError` instead of
-  falling back to the basic ocean map.
