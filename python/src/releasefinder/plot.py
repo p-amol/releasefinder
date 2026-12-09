@@ -2,7 +2,8 @@
 Plots for the app.
 
 ``survey_map`` draws the survey on a plain latitude/longitude grid with
-Matplotlib alone: no map data is downloaded, so it works offline at sea.
+Matplotlib alone, and ``survey_3d`` shows it in 3-D with Plotly. Neither
+downloads anything, so both work offline at sea.
 """
 
 import math
@@ -19,107 +20,177 @@ BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 TEXT, MUTED = "#191919", "#666666"
 
 
-def create_plotly_3d_map(locations, distances, estimated_position):
+def survey_3d(lats, lons, slant_ranges_m, fix, *, anchor=None):
     """
-    Create a 3D visualization of the triangulation using Plotly.
+    Interactive 3-D view of a survey: the ships on the sea surface, the
+    release at its depth, and the slant range from each ship down to it.
+
+    Drawn in kilometres east, north and up from the sea surface above the
+    fix, in true proportions (the same local frame as ``survey_map`` and the
+    solver). Each measured range is also drawn as its circle at the release
+    depth: where the sphere of that range cuts the horizontal plane of the
+    release. The circles cross at the release.
 
     Args:
-        locations: List of known location coordinates [(lat1, lon1), (lat2, lon2), ...]
-        distances: List of measured distances from each location in km
-        estimated_position: Calculated position [latitude, longitude]
+        lats, lons, slant_ranges_m: The survey, as passed to ``locate``.
+        fix: The result of ``locate``.
+        anchor: Optional (lat, lon) of the anchor drop, shown on the surface.
 
     Returns:
-        Plotly figure object
+        A Plotly figure.
     """
-    # Extract coordinates
-    lats = [loc[0] for loc in locations]
-    lons = [loc[1] for loc in locations]
-
-    # Create the figure
+    frame = LocalFrame(fix.lat, fix.lon)
+    ships = (
+        np.array([frame.to_local(a, b) for a, b in zip(lats, lons, strict=True)]) / 1000
+    )
+    depth = fix.depth_m / 1000
+    release = np.array([0.0, 0.0, -depth])
     fig = go.Figure()
 
-    # Add scatter points for known locations
+    # Sea surface: a pale square framing the ships and the fix.
+    points = np.vstack([ships[:, :2], [[0.0, 0.0]]])
+    half = max(np.ptp(points[:, 0]), np.ptp(points[:, 1]), 1.0) / 2 * 1.3
+    middle = (points.max(axis=0) + points.min(axis=0)) / 2
+    xs = [middle[0] - half, middle[0] + half]
+    ys = [middle[1] - half, middle[1] + half]
     fig.add_trace(
-        go.Scatter3d(
-            x=lons,
-            y=lats,
-            z=[0] * len(locations),  # Place on surface
-            mode="markers",
-            marker={
-                "size": 5,
-                "color": "red",
-            },
-            name="Known Locations",
-            text=[
-                f"Location {i + 1}: ({lat:.6f}, {lon:.6f})"
-                for i, (lat, lon) in enumerate(locations)
-            ],
+        go.Surface(
+            x=xs,
+            y=ys,
+            z=[[0.0, 0.0], [0.0, 0.0]],
+            colorscale=[[0, BLUE], [1, BLUE]],
+            opacity=0.12,
+            showscale=False,
+            hoverinfo="skip",
+            name="sea surface",
         )
     )
 
-    # Add estimated position
-    fig.add_trace(
-        go.Scatter3d(
-            x=[estimated_position[1]],
-            y=[estimated_position[0]],
-            z=[0],  # Place on surface
-            mode="markers",
-            marker={"size": 8, "color": "black", "symbol": "x"},
-            name="Estimated Sensor Position",
-        )
-    )
-
-    # Add distance spheres (simplified as circles on surface)
-    for i, (lat, lon) in enumerate(locations):
-        # Create circle points
-        theta = np.linspace(0, 2 * np.pi, 100)
-
-        # Convert distance to approx degrees (rough approximation)
-        radius_deg = distances[i] / 110
-
-        circle_lons = lon + radius_deg * np.cos(theta)
-        circle_lats = lat + radius_deg * np.sin(theta)
-
+    # Range circles at the release depth (true range = measured / factor).
+    theta = np.linspace(0, 2 * np.pi, 181)
+    for k, (ship, measured) in enumerate(zip(ships, slant_ranges_m, strict=True)):
+        true_km = measured / fix.sound_speed_factor / 1000
+        if true_km <= depth:
+            continue  # shorter than the depth: no circle (noise, overhead)
+        radius = math.sqrt(true_km**2 - depth**2)
         fig.add_trace(
             go.Scatter3d(
-                x=circle_lons,
-                y=circle_lats,
-                z=[0] * len(circle_lons),
+                x=ship[0] + radius * np.cos(theta),
+                y=ship[1] + radius * np.sin(theta),
+                z=np.full(theta.size, -depth),
                 mode="lines",
-                line={"color": "red", "width": 2},
+                line={"color": BLUE, "width": 2},
                 opacity=0.5,
-                name=f"Distance {i + 1}: {distances[i]:.3f} km",
-                showlegend=False,
+                hoverinfo="skip",
+                name="range circles at depth",
+                legendgroup="circles",
+                showlegend=k == 0,
             )
         )
 
-    # Add lines from each location to estimated position
-    for i, (lat, lon) in enumerate(locations):
+    # Slant ranges: a line from each ship down to the release.
+    for k, (ship, measured, misfit) in enumerate(
+        zip(ships, slant_ranges_m, fix.residuals_m, strict=True)
+    ):
         fig.add_trace(
             go.Scatter3d(
-                x=[lon, estimated_position[1]],
-                y=[lat, estimated_position[0]],
-                z=[0, 0],
+                x=[ship[0], release[0]],
+                y=[ship[1], release[1]],
+                z=[ship[2], release[2]],
                 mode="lines",
-                line={"color": "purple", "width": 3},
-                opacity=0.7,
-                name=f"Path {i + 1}",
-                showlegend=False,
+                line={"color": BLUE, "width": 4},
+                hovertemplate=(
+                    f"Ship {k + 1}: measured {measured / 1000:.3f} km, "
+                    f"misfit {misfit:+.1f} m<extra></extra>"
+                ),
+                name="slant ranges",
+                legendgroup="ranges",
+                showlegend=k == 0,
             )
         )
 
-    # Set up the layout
-    fig.update_layout(
-        title="3D Sensor Triangulation Visualization",
-        scene={
-            "xaxis_title": "Longitude",
-            "yaxis_title": "Latitude",
-            "zaxis_title": "Elevation",
-            "aspectmode": "data",
-        },
-        margin={"l": 0, "r": 0, "b": 0, "t": 40},
+    fig.add_trace(
+        go.Scatter3d(
+            x=ships[:, 0],
+            y=ships[:, 1],
+            z=ships[:, 2],
+            mode="markers+text",
+            marker={"size": 5, "color": TEXT},
+            text=[f"{k + 1}" for k in range(len(ships))],
+            textposition="top center",
+            hovertemplate=[
+                f"Ship {k + 1}: {lat:.6f}, {lon:.6f}<extra></extra>"
+                for k, (lat, lon) in enumerate(zip(lats, lons, strict=True))
+            ],
+            name="ships",
+        )
     )
 
+    # The depth: a dashed line from the surface straight down to the release.
+    fig.add_trace(
+        go.Scatter3d(
+            x=[0.0, 0.0],
+            y=[0.0, 0.0],
+            z=[0.0, -depth],
+            mode="lines",
+            line={"color": MUTED, "width": 3, "dash": "dash"},
+            hoverinfo="skip",
+            name=f"depth {fix.depth_m:.0f} m",
+        )
+    )
+    if fix.alternative is not None:
+        alt = frame.to_local(fix.alternative.lat, fix.alternative.lon)
+        fig.add_trace(
+            go.Scatter3d(
+                x=[alt[0] / 1000],
+                y=[alt[1] / 1000],
+                z=[-fix.alternative.depth_m / 1000],
+                mode="markers",
+                marker={"size": 6, "color": BLUE, "symbol": "square"},
+                hovertemplate="Mirror-image fit<extra></extra>",
+                name="mirror-image fit",
+            )
+        )
+    if anchor is not None:
+        an = np.array(frame.to_local(*anchor)) / 1000
+        fig.add_trace(
+            go.Scatter3d(
+                x=[an[0]],
+                y=[an[1]],
+                z=[an[2]],
+                mode="markers",
+                marker={"size": 6, "color": AQUA, "symbol": "diamond"},
+                hovertemplate="Anchor drop<extra></extra>",
+                name="anchor drop",
+            )
+        )
+    fig.add_trace(
+        go.Scatter3d(
+            x=[release[0]],
+            y=[release[1]],
+            z=[release[2]],
+            mode="markers",
+            marker={"size": 7, "color": ORANGE, "symbol": "square"},
+            hovertemplate=(
+                f"Release: {fix.lat:.6f}, {fix.lon:.6f}, "
+                f"{fix.depth_m:.0f} m deep<extra></extra>"
+            ),
+            name="release (fix)",
+        )
+    )
+
+    fig.update_layout(
+        scene={
+            "xaxis_title": "East (km)",
+            "yaxis_title": "North (km)",
+            "zaxis_title": "Up (km)",
+            "aspectmode": "data",  # true proportions: 1 km is 1 km every way
+            "camera": {"eye": {"x": -1.4, "y": -1.6, "z": 0.8}},
+        },
+        legend={"x": 0.0, "y": 1.0},
+        margin={"l": 0, "r": 0, "b": 0, "t": 10},
+        height=650,
+    )
     return fig
 
 
