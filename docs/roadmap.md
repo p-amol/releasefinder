@@ -50,6 +50,13 @@ fall-back during descent, not solver error.
 8. Bathymetry download failures happen at draw time, outside the `try`.
 9. The "3D" view draws everything at z = 0.
 10. Invalid CSV rows are dropped without telling the user.
+11. **Maps need the internet.** Cartopy downloads Natural Earth map data the
+    first time it draws (ocean outline about 7 MB, bathymetry layers about
+    21 MB). On a computer that has not drawn a map before, the standard map
+    fails offline even with bathymetry off; the app then reports "Error in
+    calculation" and loses the map and the CSV download. (Checked on
+    2026-12-09 by drawing with an empty map-data folder and no network. The
+    3-D Plotly view works offline.)
 
 ### Survey guidance to surface in the app
 
@@ -58,6 +65,11 @@ fall-back during descent, not solver error.
 - Ship position should be taken at the moment of each ping.
 
 ## Plan
+
+**Requirement: everything must work offline.** At sea there is usually no
+internet. Nothing may download data while the app runs: anything it needs
+(map data included) is installed with it, or the feature degrades gracefully
+without it. Installing the app before sailing may use the internet.
 
 1. **New solver (Python)**
    - Local east/north coordinates in metres around the station centroid.
@@ -69,7 +81,7 @@ fall-back during descent, not solver error.
    - Report RMS misfit (m), error ellipse, geometry and mirror warnings.
    - Validate against the shared `testdata/` cases, adding synthetic cases
      with known truth.
-2. **App fixes:** items 7–10 above, and survey guidance in the app.
+2. **App fixes:** items 7–11 above, and survey guidance in the app.
 3. **Android app (Kotlin)** in `android/`: port the solver (no libraries
    needed), offline plot on a latitude/longitude grid, system file picker and
    share for CSV, tests that run the same `testdata/` cases.
