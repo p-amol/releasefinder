@@ -294,7 +294,13 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
     if advice:
         st.info(advice)
 
-    st.dataframe(results_table(fix, ranges_m), hide_index=True)
+    worst = max(abs(float(r)) for r in fix.residuals_m)
+    st.dataframe(
+        results_table(fix, ranges_m),
+        hide_index=True,
+        alt=f"Measured and predicted range for each of {len(ranges_m)} ships; "
+        f"the largest misfit is {worst:.1f} m.",
+    )
 
     # A map that fails to draw must not take the results or the export with it.
     st.subheader("Map" if view == "Map" else "3D view")
@@ -308,12 +314,17 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
                     fix,
                     anchor=anchor,
                     range_sigma_m=range_sigma_m,
-                )
+                ),
+                alt=f"Map: the range circles of {len(lats)} ship positions cross "
+                f"at the fix, {format_lat(fix.lat)} {format_lon(fix.lon)}.",
             )
         else:
+            # Fills the page width: the default for charts.
             st.plotly_chart(
                 survey_3d(lats, lons, ranges_m, fix, anchor=anchor),
-                use_container_width=True,
+                alt=f"3-D view: slant ranges from {len(lats)} ship positions meet "
+                f"at the release, {fix.depth_m:.0f} m below "
+                f"{format_lat(fix.lat)} {format_lon(fix.lon)}.",
             )
     except Exception as e:
         st.error(
@@ -421,8 +432,8 @@ def main():
     st.subheader("Ship positions and ranges")
     edited_df = st.data_editor(
         df,
-        num_rows="dynamic",
-        use_container_width=True,
+        num_rows="dynamic",  # fills the page width by default
+        alt="Ship positions and measured slant ranges, one row per ping.",
         column_config={
             "Latitude": st.column_config.NumberColumn(
                 "Latitude",
