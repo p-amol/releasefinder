@@ -1,0 +1,30 @@
+{
+  "name": "synthetic_surrounded",
+  "description": "Six ships on a 6 km circle round a release 4000 m down at 45N 30W, with 5 m range noise. Good geometry: no warnings.",
+  "depth_km": 4.0,
+  "stations": [
+    {"lat": 45.0531687, "lon": -29.986773679, "slant_range_km": 7.215974},
+    {"lat": 45.018443222, "lon": -29.928469363, "slant_range_km": 7.216785},
+    {"lat": 44.965280963, "lon": -29.941741579, "slant_range_km": 7.209867},
+    {"lat": 44.946829274, "lon": -30.013201878, "slant_range_km": 7.20571},
+    {"lat": 44.981511945, "lon": -30.0714847, "slant_range_km": 7.204076},
+    {"lat": 45.034689071, "lon": -30.058328801, "slant_range_km": 7.209692}
+  ],
+  "options": {
+    "fit_depth": false,
+    "fit_sound_speed": false,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": 45.0,
+    "lon": -30.0,
+    "depth_km": 4.0,
+    "tolerance_m": 13
+  },
+  "expected": {
+    "lat": 44.999948268,
+    "lon": -30.000070459,
+    "tolerance_m": 0.01,
+    "warnings": []
+  }
+}

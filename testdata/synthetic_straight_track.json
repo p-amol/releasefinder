@@ -1,0 +1,36 @@
+{
+  "name": "synthetic_straight_track",
+  "description": "Five ships on a straight north-south track 3 km east of a release 4000 m down at 30N 20E. The release and its mirror image across the track fit equally well.",
+  "depth_km": 4.0,
+  "stations": [
+    {"lat": 29.963912235, "lon": 20.031081256, "slant_range_km": 6.40237},
+    {"lat": 29.981954305, "lon": 20.031086877, "slant_range_km": 5.390657},
+    {"lat": 29.999996328, "lon": 20.0310925, "slant_range_km": 4.994779},
+    {"lat": 30.018038303, "lon": 20.031098126, "slant_range_km": 5.389369},
+    {"lat": 30.036080224, "lon": 20.031103753, "slant_range_km": 6.4006}
+  ],
+  "options": {
+    "fit_depth": false,
+    "fit_sound_speed": false,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": 30.0,
+    "lon": 20.0,
+    "depth_km": 4.0,
+    "tolerance_m": 19
+  },
+  "expected": {
+    "lat": 30.000013535,
+    "lon": 19.999977611,
+    "tolerance_m": 0.01,
+    "warnings": [
+      "mirror",
+      "one_sided"
+    ],
+    "alternative": {
+      "lat": 29.999998838,
+      "lon": 20.062207394
+    }
+  }
+}

@@ -1,8 +1,8 @@
 # 10. Tests
 
 **Files:** `python/tests/` (`conftest.py`, `test_geodesy.py`,
-`test_triangulation.py`, `test_solver.py`, `test_app.py`) and the shared cases
-in `testdata/`.
+`test_triangulation.py`, `test_solver.py`, `test_shared_cases.py`,
+`test_app.py`) and the shared cases in `testdata/`.
 
 A test is a small program that runs part of the code and checks the result.
 When you change something, the tests tell you within seconds whether you
@@ -14,7 +14,7 @@ evidence that the maths is right.
 From `python/`:
 
 ```bash
-.venv/bin/python -m pytest -q -p no:warnings                       # all 112 tests
+.venv/bin/python -m pytest -q -p no:warnings                       # all 125 tests
 .venv/bin/python -m pytest -q tests/test_geodesy.py                # one file
 .venv/bin/python -m pytest -q tests/test_solver.py -k ellipse      # names containing "ellipse"
 ```
@@ -55,7 +55,9 @@ A few tools appear again and again:
 - **Fixtures**: `conftest.py` defines a fixture called `case`, parametrized
   over every JSON file in `testdata/`. Any test that takes an argument named
   `case` runs once per file, with that file's contents. Adding a new survey to
-  `testdata/` automatically tests it.
+  `testdata/` automatically tests it. Two more fixtures pick out some of the
+  files: `synthetic_case` (cases with a known truth) and `prototype_case`
+  (cases with a recorded result for the old prototype).
 - **`pytest.importorskip`**: skips a test if an optional library (pyproject,
   Streamlit's test tools) is missing, instead of failing.
 
@@ -63,11 +65,13 @@ A few tools appear again and again:
 
 ### Regression values
 
-`testdata/example_equator.json` records the answer the code gave
-(`"expected": {"lat": 0.003664, ...}`). A test checks that the code still
-gives it. This catches *changes*, but not whether the answer was right in the
-first place. The true position of that release is not known. That is why
-`testdata/README.md` says "regression values, not ground truth".
+`testdata/example_equator.json` records the answer the solver gave
+(`"expected": {"lat": 0.003617266, ...}`). `test_shared_cases.py` checks
+that it still gives it, to within 1 cm. This catches *changes*, but not
+whether the answer was right in the first place. The true position of that
+release is not known. That is why `testdata/README.md` calls these
+"regression values". (The file also keeps the old prototype's answer, in a
+`prototype` block, which `test_triangulation.py` checks.)
 
 ### Known truth: synthetic surveys
 
@@ -125,12 +129,36 @@ of quick end-to-end check is called a *smoke test*.
 
 The Android app (roadmap step 3) will have its own Kotlin tests that load the
 **same** `testdata/` files. If both implementations pass the same cases, they
-agree. Adding synthetic cases with known truth to `testdata/` is the next
-planned step.
+agree.
+
+Besides the real example, `testdata/` holds six **synthetic** cases, made by
+`testdata/make_synthetic.py` in the same spirit as the test helpers above: a
+chosen release, exact ranges computed in ECEF, 5 m of noise from a fixed seed.
+
+| Case | What it covers | Expected warnings |
+|---|---|---|
+| `synthetic_surrounded` | good geometry | none |
+| `synthetic_one_sided` | three ships all to the east | `elongated`, `one_sided` |
+| `synthetic_straight_track` | ships in a line | `mirror`, `one_sided` |
+| `synthetic_antimeridian` | ships straddling ±180° at 60°S | none |
+| `synthetic_fit_depth` | depth fitted, from a wrong starting depth | none |
+| `synthetic_sound_speed` | depth and a 1.5% sound-speed error fitted | none |
+
+Each file records two answers, and `test_shared_cases.py` checks both:
+
+- `expected`: what the Python solver gives, to within **1 cm**. Python and
+  Kotlin run the same method, so they must agree this closely.
+- `truth`: where the release really is, with a looser tolerance (the 99.9%
+  error ellipse), because the added noise moves the answer by a few metres.
+
+For the straight track, the two mirror-image fits are exactly equally good, so
+which comes out first is decided by rounding, and Python and Kotlin may
+differ. The test accepts them in either order. The file format is described in
+`testdata/README.md`.
 
 ## Try it yourself
 
-1. Run all the tests and see 112 dots.
+1. Run all the tests and see 125 dots.
 2. Break something on purpose. In `solver.py`, change the 95% factor in
    `error_ellipse` by editing `k = math.sqrt(-2 * math.log(1 - confidence))` to
    `k = 1.96`. Run `pytest -q tests/test_solver.py -k ellipse`. Three tests

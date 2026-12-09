@@ -149,12 +149,16 @@ main ← #1 slant-range solver
                    ← #4 depth fitting
                         ← #5 sound speed
                              ← #6 this guide
+                                  ← #8 shared test cases
 ```
 
 Each PR's *base* is the previous PR's branch, so each shows only its own new
 commits and can be reviewed on its own. Merge them **in order**, starting
 with #1. After a PR is merged and its branch deleted, GitHub moves the next
 PR's base to `main` automatically.
+
+#7 (roadmap notes: offline requirement and future ideas) is not in the
+chain. It is based directly on `main` and can be merged at any time.
 
 ### Commands for following along
 

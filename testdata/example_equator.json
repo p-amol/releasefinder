@@ -1,6 +1,6 @@
 {
   "name": "example_equator",
-  "description": "Survey from the original lonlat.dat: three ranges to a release in 4.7 km of water near 0N 77.36E.",
+  "description": "Survey from the original lonlat.dat: three ranges to a release in 4.7 km of water near 0N 77.36E. Real data: the true position is not known.",
   "depth_km": 4.744,
   "anchor_drop": {"lat": 0.00060, "lon": 77.36160},
   "stations": [
@@ -8,7 +8,15 @@
     {"lat": -0.011590, "lon": 77.350592, "slant_range_km": 5.202},
     {"lat":  0.020340, "lon": 77.362718, "slant_range_km": 5.075}
   ],
+  "options": {"fit_depth": false, "fit_sound_speed": false, "range_sigma_m": 5.0},
   "expected": {
+    "lat": 0.003617266,
+    "lon": 77.362780194,
+    "tolerance_m": 0.01,
+    "warnings": [],
+    "anchor_offset_m": 358.6
+  },
+  "prototype": {
     "lat": 0.003664,
     "lon": 77.362791,
     "tolerance_m": 5.0,

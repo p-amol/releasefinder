@@ -1,0 +1,29 @@
+{
+  "name": "synthetic_antimeridian",
+  "description": "Five ships round a release at 60S, 0.01 deg west of the 180 deg meridian, so the ships straddle +-180 deg longitude.",
+  "depth_km": 4.5,
+  "stations": [
+    {"lat": -59.957824465, "lon": -179.979391993, "slant_range_km": 6.725706},
+    {"lat": -60.001535875, "lon": -179.920444693, "slant_range_km": 6.727828},
+    {"lat": -60.043137379, "lon": -179.985269117, "slant_range_km": 6.723197},
+    {"lat": -60.025074698, "lon": 179.915657218, "slant_range_km": 6.727266},
+    {"lat": -59.97235122, "lon": 179.919448584, "slant_range_km": 6.730133}
+  ],
+  "options": {
+    "fit_depth": false,
+    "fit_sound_speed": false,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": -60.0,
+    "lon": 179.99,
+    "depth_km": 4.5,
+    "tolerance_m": 16
+  },
+  "expected": {
+    "lat": -60.000020267,
+    "lon": 179.990032359,
+    "tolerance_m": 0.01,
+    "warnings": []
+  }
+}
