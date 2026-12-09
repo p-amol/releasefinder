@@ -31,6 +31,9 @@ android/.kotlin/
 .idea/
 *.iml
 
+# Personal helper scripts, not part of the project
+claude_resume.sh
+
 # Editors / OS
 .vscode/
 .directory
