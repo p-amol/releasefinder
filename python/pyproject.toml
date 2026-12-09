@@ -25,6 +25,9 @@ dependencies = [
   "matplotlib",
   "plotly",
   "streamlit",
+  # Streamlit's table format. 25.0.0 crashes the app (a segmentation fault)
+  # on the next interaction after a calculation; 25.0.1 fixes it.
+  "pyarrow!=25.0.0",
 ]
 
 [project.optional-dependencies]

@@ -156,6 +156,37 @@ failed on GitHub's, whose newer Streamlit needs that local pair. Two tests
 now check the fixture itself: that it blocks another computer, and that it
 lets local channels through.
 
+## A crash the tests could not see
+
+Once the app crashed for real while all the tests passed. After one
+calculation, the next click (switching to the 3-D view) killed the whole
+program: no Python error message, just gone. That is a **segmentation
+fault**: compiled code (here inside pyarrow, the library Streamlit uses to
+send tables to the browser) read memory it should not, and the operating
+system stopped the process. Python's `try`/`except` cannot catch it.
+
+The bug was in pyarrow 25.0.0, and it only struck when pyarrow was first
+used on Streamlit's background thread, which is how a real Streamlit server
+runs the script. Under pytest that never happens first, so the in-process
+app tests passed.
+
+Two lessons, and what was done about each:
+
+- **Test the way the program really runs.** `tests/test_app_process.py`
+  starts a *fresh* Python process (`subprocess.run`) that runs the app three
+  times with calculations. If that process dies, only the child is lost;
+  pytest survives and reports the code it died with (−11 means a
+  segmentation fault). Run with pyarrow 25.0.0, the test fails; with 25.0.1
+  or later, it passes.
+- **Say which versions are known to be bad.** `pyproject.toml` lists
+  `"pyarrow!=25.0.0"`. Installing the package (`pip install -e .`) then
+  replaces a broken pyarrow automatically.
+
+How it was found: the crash was reproduced in a small script, then narrowed
+down by changing one thing at a time (*bisecting*): which view, which
+step, which library version. Each check took seconds, and together they
+pointed at a single release of a single library.
+
 ## The same cases for Kotlin
 
 The Android app (roadmap step 3) will have its own Kotlin tests that load the
