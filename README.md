@@ -15,7 +15,7 @@ the anchor-drop position.
 | `python/` | Python package `releasefinder`: solver, plots and a Streamlit app. The reference implementation. |
 | `android/` | Kotlin Android app for use at sea (planned). |
 | `testdata/` | Survey cases with expected results, shared by the Python and Kotlin test suites so the two stay in agreement. |
-| `docs/` | Method notes and roadmap. |
+| `docs/` | Roadmap, and a [guide to the code](docs/guide/README.md) that explains the methods step by step. |
 
 ## Python quick start
 

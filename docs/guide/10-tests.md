@@ -1,0 +1,144 @@
+# 10. Tests
+
+**Files:** `python/tests/` (`conftest.py`, `test_geodesy.py`,
+`test_triangulation.py`, `test_solver.py`, `test_app.py`) and the shared cases
+in `testdata/`.
+
+A test is a small program that runs part of the code and checks the result.
+When you change something, the tests tell you within seconds whether you
+broke anything. In this repository they also do a second job: they are the
+evidence that the maths is right.
+
+## Running them
+
+From `python/`:
+
+```bash
+.venv/bin/python -m pytest -q -p no:warnings                       # all 112 tests
+.venv/bin/python -m pytest -q tests/test_geodesy.py                # one file
+.venv/bin/python -m pytest -q tests/test_solver.py -k ellipse      # names containing "ellipse"
+```
+
+`-q` means quiet (one dot per passing test), and `-p no:warnings` hides
+warnings from libraries. The tests run in a few seconds.
+
+## How pytest finds and runs tests
+
+[pytest](https://docs.pytest.org) looks in `tests/` (set in `pyproject.toml`)
+for files named `test_*.py` and, inside them, functions named `test_*`. Each
+function is one test. It passes if it finishes, and fails if an `assert` is
+false or an unexpected error is raised:
+
+```python
+def test_equatorial_radius():
+    x, y, z = geodetic_to_ecef(0.0, 0.0)
+    assert (x, y, z) == pytest.approx((6378137.0, 0.0, 0.0))
+```
+
+A few tools appear again and again:
+
+- **`pytest.approx`**: computed decimals are rarely exactly equal, so compare
+  within a tolerance: `== pytest.approx(4000, abs=0.01)` means "within 1 cm".
+- **`pytest.raises`**: checks that bad input is refused with the right
+  message:
+
+  ```python
+  with pytest.raises(ValueError, match="at least 3"):
+      locate([0.0, 0.01], [0.0, 0.01], [5000.0, 5000.0], depth_m=4000)
+  ```
+
+- **`@pytest.mark.parametrize`**: runs one test several times with different
+  inputs. `test_recovers_exact_position` runs at the equator, mid-latitude,
+  the Arctic and across ±180°: four tests from one function. Stacking two
+  decorators gives every combination: `test_ecef_round_trip` tries 6 latitudes
+  × 4 longitudes = 24 cases.
+- **Fixtures**: `conftest.py` defines a fixture called `case`, parametrized
+  over every JSON file in `testdata/`. Any test that takes an argument named
+  `case` runs once per file, with that file's contents. Adding a new survey to
+  `testdata/` automatically tests it.
+- **`pytest.importorskip`**: skips a test if an optional library (pyproject,
+  Streamlit's test tools) is missing, instead of failing.
+
+## Two kinds of expected answer
+
+### Regression values
+
+`testdata/example_equator.json` records the answer the code gave
+(`"expected": {"lat": 0.003664, ...}`). A test checks that the code still
+gives it. This catches *changes*, but not whether the answer was right in the
+first place. The true position of that release is not known. That is why
+`testdata/README.md` says "regression values, not ground truth".
+
+### Known truth: synthetic surveys
+
+To check the maths itself we need surveys where we **know** the answer. The
+helpers in `test_solver.py` make them:
+
+- `survey(lat, lon, depth, radius, ...)` places ships on a circle around a
+  chosen release (or at chosen bearings);
+- `track_survey(...)` places them on a straight or bent track;
+- `rings(...)` places them on several circles, optionally with every range
+  scaled (a wrong sound speed).
+
+Each computes the ranges as straight-line distances in ECEF (chapter 2),
+**independently of the solver's own frame and formulas**. If the solver
+reproduced its own bugs in its test data, the tests would pass anyway. Using a
+separate route to the truth avoids that.
+
+With exact ranges the solver must recover the truth to millimetres
+(`test_recovers_exact_position`). With added noise it must land close
+(`test_noisy_ranges_good_geometry`).
+
+### Statistical tests: the Monte Carlo method
+
+Some claims are about *probabilities*. "The 95% ellipse contains the truth
+95% of the time" cannot be checked with one survey. So
+`test_ellipse_contains_truth_95_percent_of_the_time` solves 400 noisy surveys
+and counts.
+
+It cannot demand exactly 95%. With 400 tries, chance alone moves the
+count by about ±1.1% (the binomial standard deviation, √(0.95 × 0.05 / 400)).
+So the test accepts 91–99%, a band of about ±3.5 standard deviations. It is
+wide enough not to fail by bad luck and narrow enough to catch a real mistake.
+(If the ellipse were 20% too small, coverage would drop to about 85%.)
+
+The noise uses fixed **seeds** (`random.Random(seed)`), so the "random" numbers
+are the same on every run, and a test that passes today passes tomorrow.
+
+The same approach checks the depth and sound-speed uncertainties and the
+mirror warning (chapter 7).
+
+## Testing internal helpers
+
+`_solve_spd` and `_inverse_spd` (chapter 5) are compared directly against
+NumPy on random matrices. These hand-written routines will be copied to
+Kotlin, so it is worth knowing that they are exactly right.
+
+## The app test
+
+`test_app.py` runs the whole Streamlit app **without a browser**, using
+Streamlit's `AppTest`: it "clicks" the Calculate button and checks that the
+displayed position is the expected one and that no error appeared. This kind
+of quick end-to-end check is called a *smoke test*.
+
+## The same cases for Kotlin
+
+The Android app (roadmap step 3) will have its own Kotlin tests that load the
+**same** `testdata/` files. If both implementations pass the same cases, they
+agree. Adding synthetic cases with known truth to `testdata/` is the next
+planned step.
+
+## Try it yourself
+
+1. Run all the tests and see 112 dots.
+2. Break something on purpose. In `solver.py`, change the 95% factor in
+   `error_ellipse` by editing `k = math.sqrt(-2 * math.log(1 - confidence))` to
+   `k = 1.96`. Run `pytest -q tests/test_solver.py -k ellipse`. Three tests
+   fail: the ones that check the ellipse arithmetic on hand-made covariances.
+   Notice that the Monte Carlo coverage test still passes. It builds its check
+   from `fix.covariance` directly, not from `error_ellipse()`, so it guards a
+   different part of the code. Each test protects something specific; reading
+   which ones fail tells you where the problem is. Undo the change afterwards
+   (`git checkout -- src/releasefinder/solver.py`).
+
+Next: [11. Tooling and workflow](11-tooling-and-workflow.md)
