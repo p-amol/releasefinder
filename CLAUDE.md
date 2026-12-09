@@ -1,0 +1,48 @@
+# releasefinder
+
+Locates an acoustic release on the seafloor from ship slant ranges. Python is
+the tested reference implementation; a Kotlin Android app (`android/`, planned)
+must agree with it on the shared cases in `testdata/`. The plan and known
+weaknesses are in `docs/roadmap.md`.
+
+## Working here
+
+- Explain every change to the user: what changed, why, and the idea behind it
+  (maths, tooling or git). Work in small steps, one idea per commit, and pause
+  at natural checkpoints.
+- Never commit to `main`. Work on a branch, push it, and open a pull request.
+- Commit messages follow Conventional Commits (`feat:`, `fix:`, `docs:`,
+  `ci:`, `style:`, `test:`; optional scope, e.g. `feat(solver):`) with a body
+  explaining why. Add each user-visible change to `CHANGELOG.md` under
+  `[Unreleased]`.
+
+## Python (`python/`)
+
+Run from `python/`:
+
+```bash
+.venv/bin/python -m pytest -q -p no:warnings   # tests
+.venv/bin/ruff check .                          # lint
+.venv/bin/ruff format .                         # format
+.venv/bin/releasefinder                         # run the Streamlit app
+```
+
+`.venv` is created with `--system-site-packages` from the `work` conda env,
+so pytest comes from conda: call it as `python -m pytest`. CI
+(`.github/workflows/python.yml`) runs lint, format check and tests on Python
+3.10 and 3.13.
+
+- `geodesy.py`: exact WGS84 local east/north/up frame. Work in metres there,
+  never in degrees.
+- `solver.py`: fits measured slant ranges directly (Levenberg-Marquardt,
+  written without SciPy so it ports line by line to Kotlin). Keep it that way.
+- `triangulation.py`: the original prototype solver, still used by the app
+  until the app is switched to `solver.py`.
+- Test new maths against synthetic surveys with known truth (see
+  `tests/test_solver.py::survey`), not only against regression values.
+
+## Shared test data (`testdata/`)
+
+One JSON file per survey; both Python and Kotlin test suites load every file.
+Expected values are regression values from the Python solver, not ground
+truth. See `testdata/README.md`.
