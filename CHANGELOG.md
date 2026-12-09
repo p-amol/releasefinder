@@ -86,3 +86,8 @@ All notable changes to `releasefinder` are documented in this file. The format i
 - `locate()` returned a position thousands of kilometres away when the ship
   positions lay on a straight line. It now finds the release and its mirror
   image across the track, which fit equally well.
+- The app crashed (the Python process stopped with a segmentation fault) on
+  the next interaction after a calculation, for example when switching to
+  the 3-D view, with pyarrow 25.0.0 installed. That release is now excluded
+  (`pyarrow!=25.0.0`); a test runs the app in a fresh process to catch such
+  crashes.
