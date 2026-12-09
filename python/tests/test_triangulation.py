@@ -28,14 +28,16 @@ def test_depth_greater_than_range_is_rejected():
         horizontal_distances([5.0, 1.0], [3.0, 2.0])
 
 
-def test_shared_case(case):
+def test_shared_case(prototype_case):
+    """The prototype, on the shared cases that record a result for it."""
+    case = prototype_case
     locations = [(s["lat"], s["lon"]) for s in case["stations"]]
     slant = [s["slant_range_km"] for s in case["stations"]]
     distances = horizontal_distances(slant, [case["depth_km"]] * len(slant))
 
     lat, lon = find_optimal_location(locations, distances)
 
-    exp = case["expected"]
+    exp = case["prototype"]
     miss_m = great_circle_distance(lat, lon, exp["lat"], exp["lon"]) * 1e3
     assert miss_m < exp["tolerance_m"]
 
