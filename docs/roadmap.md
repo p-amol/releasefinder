@@ -127,6 +127,23 @@ Notes:
   This is advice for the bridge, not a navigation instruction: the
   master decides the approach (wind, sea state, traffic).
 
+### Background maps for the PC version
+
+The app's map (roadmap step 2) is drawn without any downloaded background,
+so it cannot fail at sea. A coastline and bathymetry background could be
+added to the PC version later, as long as it stays offline:
+
+- ship the map data with the app (Natural Earth is public domain: ocean
+  outline about 7 MB, bathymetry bands about 21 MB, land and coastline about
+  2 MB), never download it while running;
+- or show it only when it is already present, and draw the plain map when
+  it is not.
+
+Natural Earth is world-scale (about 1:10 million), so over a survey area of
+a few kilometres its bathymetry is one or two flat colours and the
+coastline only appears near land. A more detailed bathymetry grid (for
+example GEBCO) would show more, at a larger size.
+
 ### Reading the ship's instruments directly (GPS, echo sounder)
 
 Instead of typing positions and depths, the app would read them from the
