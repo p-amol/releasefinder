@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 
 from releasefinder.geodesy import LocalFrame, geodetic_to_ecef
-from releasefinder.solver import Fix, locate
+from releasefinder.solver import Fix, geometry_warnings, locate
 
 TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
 
@@ -111,7 +111,16 @@ def test_example_survey_close_to_prototype():
 
 def fix_with_covariance(cov):
     """A Fix with a chosen covariance, to test the ellipse arithmetic alone."""
-    return Fix(0.0, 0.0, 0.0, np.zeros(3), 1, True, np.array(cov, dtype=float))
+    return Fix(
+        lat=0.0,
+        lon=0.0,
+        depth_m=0.0,
+        residuals_m=np.zeros(3),
+        iterations=1,
+        converged=True,
+        covariance=np.array(cov, dtype=float),
+        station_bearings_deg=(0.0, 120.0, 240.0),
+    )
 
 
 ONE_SIGMA = 1 - math.exp(-0.5)  # the confidence at which k = 1
@@ -184,3 +193,157 @@ def test_ellipse_contains_truth_95_percent_of_the_time(bearings_deg):
         inside += d @ np.linalg.inv(fix.covariance * sigma**2) @ d <= k2
     # Binomial standard deviation is sqrt(0.95 * 0.05 / 400) = 1.1%.
     assert 0.91 < inside / trials < 0.99
+
+
+# --- Ships in a line and the mirror-image solution ---------------------------
+
+
+def track_survey(lat, lon, depth_m, east_m, norths_m, bend_m=0.0, noise_m=0.0, seed=0):
+    """
+    Ships on a north-south track ``east_m`` east of a known release, bowed a
+    further ``bend_m`` east at the ends (a parabola). Returns (lats, lons,
+    ranges, frame), with ``frame`` centred on the release.
+    """
+    frame = LocalFrame(lat, lon)
+    release = geodetic_to_ecef(lat, lon, -depth_m)
+    rng = random.Random(seed)
+    span = max(abs(n) for n in norths_m)
+    lats, lons, ranges = [], [], []
+    for north in norths_m:
+        ship_lat, ship_lon, _ = frame.to_geographic(
+            east_m + bend_m * (north / span) ** 2, north
+        )
+        lats.append(ship_lat)
+        lons.append(ship_lon)
+        ship = geodetic_to_ecef(ship_lat, ship_lon)
+        ranges.append(math.dist(ship, release) + rng.gauss(0, noise_m))
+    return lats, lons, ranges, frame
+
+
+def east_north(frame, fix):
+    return np.array(frame.to_local(fix.lat, fix.lon)[:2])
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon", "norths"),
+    [
+        (30.0, 20.0, [-4000, 0, 4000]),
+        (30.0, 20.0, [-4000, -2000, 0, 2000, 4000]),
+        (-60.0, 179.99, [-4000, 0, 4000]),
+    ],
+    ids=["three", "five", "southern-antimeridian"],
+)
+def test_straight_track_gives_truth_and_its_mirror(lat, lon, norths):
+    """
+    Ships in a line cannot tell which side of it the release is on: the truth
+    and its reflection across the track fit equally well, and both must be
+    found. (Before the two-sided search, this survey gave a position
+    18,500 km away.)
+    """
+    lats, lons, ranges, frame = track_survey(lat, lon, 4000, 3000, norths)
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    assert fix.alternative is not None
+    found = sorted(
+        [east_north(frame, fix), east_north(frame, fix.alternative)],
+        key=lambda p: p[0],
+    )
+    assert found[0] == pytest.approx([0, 0], abs=0.01)  # the truth
+    assert found[1] == pytest.approx([6000, 0], abs=0.01)  # its mirror image
+    assert fix.rms_m < 0.001 and fix.alternative.rms_m < 0.001
+
+
+def test_release_directly_under_the_track():
+    lats, lons, ranges, frame = track_survey(30.0, 20.0, 4000, 0, [-4000, 0, 4000])
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    assert east_north(frame, fix) == pytest.approx([0, 0], abs=0.01)
+    assert fix.alternative is None  # no other side to be on
+
+
+@pytest.mark.parametrize("bend_m", [30, 300])
+@pytest.mark.parametrize("seed", range(10))
+def test_bent_track_picks_the_right_side(bend_m, seed):
+    """A track bent by even 30 m over 8 km tells the sides apart, given 5 m noise."""
+    lats, lons, ranges, frame = track_survey(
+        30.0, 20.0, 4000, 3000, [-4000, 0, 4000], bend_m, noise_m=5.0, seed=seed
+    )
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    assert np.linalg.norm(east_north(frame, fix)) < 50
+    assert fix.alternative.rms_m > fix.rms_m
+
+
+# --- Geometry warnings ---------------------------------------------------------
+
+
+def codes(fix, sigma=5.0):
+    return [w.code for w in geometry_warnings(fix, sigma)]
+
+
+def test_no_warnings_when_ships_surround_release():
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000, n=4)
+    assert codes(locate(lats, lons, ranges, depth_m=4000)) == []
+
+
+def test_example_survey_has_no_warnings():
+    case = json.loads((TESTDATA / "example_equator.json").read_text())
+    st = case["stations"]
+    fix = locate(
+        [s["lat"] for s in st],
+        [s["lon"] for s in st],
+        [s["slant_range_km"] * 1000 for s in st],
+        depth_m=case["depth_km"] * 1000,
+    )
+    assert codes(fix) == []
+
+
+def test_bearings_point_from_release_to_ships():
+    lats, lons, ranges = survey(
+        30.0, 20.0, depth_m=4000, radius_m=6000, bearings_deg=[10, 135, 300]
+    )
+    fix = locate(lats, lons, ranges, depth_m=4000)
+    # survey() places ships with a rough 111 km per degree: about 0.2 deg out.
+    assert fix.station_bearings_deg == pytest.approx((10, 135, 300), abs=0.5)
+
+
+@pytest.mark.parametrize(
+    ("bearings_deg", "expected"),
+    [
+        ([45, 90, 135], ["one_sided"]),  # one side, but a fair spread
+        ([75, 90, 105], ["elongated", "one_sided"]),  # one side, narrow spread
+    ],
+)
+def test_one_sided_and_elongated(bearings_deg, expected):
+    lats, lons, ranges = survey(
+        30.0, 20.0, depth_m=4000, radius_m=6000, bearings_deg=bearings_deg
+    )
+    assert codes(locate(lats, lons, ranges, depth_m=4000)) == expected
+
+
+def test_straight_track_warns_of_mirror():
+    lats, lons, ranges, _ = track_survey(30.0, 20.0, 4000, 3000, [-4000, 0, 4000])
+    warnings = geometry_warnings(locate(lats, lons, ranges, depth_m=4000), 5.0)
+    assert warnings[0].code == "mirror"
+    assert "6000 m away" in warnings[0].message
+
+
+def test_mirror_warning_is_trustworthy():
+    """
+    Monte Carlo against known truth over slightly bent tracks: whenever there
+    is no mirror warning the solver must have chosen the right side, and the
+    warning must fire for the cases where it chose wrongly.
+    """
+    quiet = quiet_wrong = wrong = wrong_warned = 0
+    for bend_m in (5, 10, 20, 30, 50):
+        for seed in range(100):
+            lats, lons, ranges, frame = track_survey(
+                30.0, 20.0, 4000, 3000, [-4000, 0, 4000], bend_m, 5.0, seed
+            )
+            fix = locate(lats, lons, ranges, depth_m=4000)
+            on_wrong_side = np.linalg.norm(east_north(frame, fix)) > 1000
+            warned = "mirror" in codes(fix)
+            quiet += not warned
+            quiet_wrong += on_wrong_side and not warned
+            wrong += on_wrong_side
+            wrong_warned += on_wrong_side and warned
+    assert quiet > 150  # the test means something: many fixes go unwarned
+    assert quiet_wrong == 0
+    assert wrong > 20 and wrong_warned == wrong

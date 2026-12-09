@@ -24,8 +24,18 @@ All notable changes to `releasefinder` are documented in this file. The format i
   of the region that contains the release with the given probability, from
   the position covariance `sigma² (JᵀJ)⁻¹`. Checked by Monte Carlo against
   synthetic surveys with known truth.
+- `locate()` refines from both sides of the line through the ship positions
+  and keeps the better fit; a distinct minimum on the other side is returned
+  as `Fix.alternative`.
+- `geometry_warnings(fix, range_sigma_m)`: warns when all ranges come from
+  one side of the release, when the error ellipse is more than 3 times longer
+  than it is wide, and when the mirror-image solution fits too nearly as well
+  to rule out. `Fix.station_bearings_deg` gives the direction to each ship.
 
 ### Fixed
 
+- `locate()` returned a position thousands of kilometres away when the ship
+  positions lay on a straight line. It now finds the release and its mirror
+  image across the track, which fit equally well.
 - A bathymetry load failure in the map plot raised `NameError` instead of
   falling back to the basic ocean map.
