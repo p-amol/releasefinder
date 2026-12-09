@@ -22,26 +22,94 @@ OLD_DEPTH_COLUMN = "Depth (km)"  # per-row depth, from the earlier version
 EXAMPLE_DEPTH_M = 4744.0
 
 
-def validate_input_data(df):
+LIMITS = {"Latitude": (-90, 90), "Longitude": (-180, 180)}
+SHOWN_PROBLEMS = 10  # list at most this many skipped rows by name
+
+
+def check_rows(df):
     """
-    Check the columns of an uploaded table and keep the complete, valid rows.
+    Split a table into usable rows and the reasons the other rows are not.
+
+    A row is usable when Latitude, Longitude and Distance (km) are all
+    numbers, the position is on the globe and the range is positive. Rows
+    that are entirely empty (blank lines) are dropped without comment.
 
     Args:
-        df (pd.DataFrame): The uploaded table.
+        df (pd.DataFrame): A table with the columns in COLUMNS.
 
     Returns:
-        pd.DataFrame with only the valid rows, or None if columns are missing.
+        (kept, problems): kept is a copy of the usable rows with those columns
+        as numbers; problems is a list of (index, reason) for each skipped
+        row, where index is the row's label in df.
     """
+    numbers = df[COLUMNS].apply(pd.to_numeric, errors="coerce")
+    blank = df.isna().all(axis=1)
+    problems = []
+    for index in df.index[~blank]:
+        reasons = []
+        for column in COLUMNS:
+            raw, value = df.at[index, column], numbers.at[index, column]
+            if pd.isna(raw):
+                reasons.append(f"{column} is empty")
+            elif pd.isna(value):
+                reasons.append(f"{column} '{raw}' is not a number")
+            elif column in LIMITS:
+                lo, hi = LIMITS[column]
+                if not lo <= value <= hi:
+                    reasons.append(f"{column} {value:g} is outside {lo} to {hi}")
+            elif value <= 0:
+                reasons.append(f"{column} {value:g} is not positive")
+        if reasons:
+            problems.append((index, "; ".join(reasons)))
+    skipped = blank | df.index.isin([index for index, _ in problems])
+    kept = df[~skipped].copy()
+    kept[COLUMNS] = numbers[~skipped]
+    return kept, problems
+
+
+def describe_problems(problems, label):
+    """
+    The skipped rows as Markdown list lines, at most SHOWN_PROBLEMS of them.
+
+    Args:
+        problems: (index, reason) pairs from check_rows.
+        label: turns an index into the name the user sees, e.g. "Line 5".
+    """
+    lines = [f"- {label(index)}: {reason}" for index, reason in problems]
+    if len(lines) > SHOWN_PROBLEMS:
+        hidden = len(lines) - SHOWN_PROBLEMS
+        lines = [*lines[:SHOWN_PROBLEMS], f"- … and {hidden} more"]
+    return "\n".join(lines)
+
+
+def read_survey_csv(uploaded_file):
+    """
+    Read an uploaded CSV file, report rows that cannot be used, and return
+    the usable rows (None if there are none or a column is missing).
+
+    Rows are reported by their line number in the file (the header is line
+    1), so they can be found in a text editor or spreadsheet. Blank lines
+    are kept while reading so that the numbering stays right.
+    """
+    df = pd.read_csv(uploaded_file, skip_blank_lines=False)
     missing = [c for c in COLUMNS if c not in df.columns]
     if missing:
-        st.error(f"The CSV file must contain the columns: {', '.join(COLUMNS)}")
+        st.error(
+            f"The CSV file must contain the columns: {', '.join(COLUMNS)}. "
+            f"Missing: {', '.join(missing)}."
+        )
         return None
-    cleaned = df.dropna(subset=COLUMNS)
-    return cleaned[
-        cleaned["Latitude"].between(-90, 90)
-        & cleaned["Longitude"].between(-180, 180)
-        & (cleaned["Distance (km)"] > 0)
-    ]
+    kept, problems = check_rows(df)
+    if problems:
+        total = len(kept) + len(problems)
+        st.warning(
+            f"{len(problems)} of {total} rows in {uploaded_file.name} were "
+            "skipped:\n\n" + describe_problems(problems, lambda i: f"Line {i + 2}")
+        )
+    if kept.empty:
+        st.error(f"No usable rows in {uploaded_file.name}.")
+        return None
+    return kept.reset_index(drop=True)
 
 
 def depth_from_old_column(df):
@@ -51,7 +119,7 @@ def depth_from_old_column(df):
     """
     if OLD_DEPTH_COLUMN not in df.columns:
         return None
-    depths = df[OLD_DEPTH_COLUMN].dropna()
+    depths = pd.to_numeric(df[OLD_DEPTH_COLUMN], errors="coerce").dropna()
     depths = depths[depths > 0]
     return float(depths.median()) * 1000 if len(depths) else None
 
@@ -233,9 +301,8 @@ def main():
         uploaded_file = st.file_uploader("Upload CSV file", type=["csv"])
         if uploaded_file is not None:
             try:
-                uploaded = pd.read_csv(uploaded_file)
-                validated = validate_input_data(uploaded)
-                if validated is not None and not validated.empty:
+                validated = read_survey_csv(uploaded_file)
+                if validated is not None:
                     df = validated[COLUMNS]
                     source = f"{uploaded_file.name}-{uploaded_file.size}"
                     old_depth = depth_from_old_column(validated)
@@ -322,7 +389,12 @@ def main():
         },
     )
 
-    rows = edited_df.dropna(subset=COLUMNS)
+    rows, problems = check_rows(edited_df)
+    if problems:
+        st.warning(
+            "These rows are left out:\n\n"
+            + describe_problems(problems, lambda i: f"Row {i + 1}")
+        )
     needed = max(3, 2 + fit_depth + fit_sound_speed + 1)
     if len(rows) < needed:
         st.warning(f"At least {needed} complete rows are needed with these options.")
