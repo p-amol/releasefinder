@@ -20,7 +20,8 @@ ranges taken nearly overhead and fails outright when noise makes a slant range
 slightly shorter than the depth.
 
 The unknowns are the release's east and north position. Its depth below the
-transducer is given, or, with four or more ranges, can be solved for too.
+transducer is given, or, with four or more ranges, can be solved for too, as
+can a sound-speed factor k (measured range = k * true distance).
 
 The method
 ----------
@@ -43,8 +44,10 @@ import numpy as np
 from releasefinder.geodesy import WGS84_A, LocalFrame
 
 MIN_STATIONS = 3
-# Fitting depth too needs a range more than there are unknowns, as a check.
-MIN_STATIONS_FIT_DEPTH = 4
+# The solver's unknowns, in order. East and north are always solved for;
+# depth and the sound-speed factor optionally. Fitting needs at least one
+# range more than there are unknowns, so that the fit can be checked.
+PARAMETERS = ("east", "north", "depth", "sound_speed")
 
 
 @dataclass(frozen=True)
@@ -72,15 +75,21 @@ class Fix:
     residuals_m: np.ndarray  # measured minus predicted slant range, per station
     iterations: int
     converged: bool
-    # Covariance of (east, north), or (east, north, depth) if depth was
-    # fitted, in m^2 per m^2 of range variance: multiply by sigma**2 for
-    # ranges with random errors of sigma metres.
+    # Covariance of the fitted unknowns, in the order of ``parameters``, per
+    # m^2 of range variance: multiply by sigma**2 for ranges with random
+    # errors of sigma metres. Units are m^2, except for the sound-speed
+    # factor, which has no units.
     covariance: np.ndarray
     # Direction from the release to each station, clockwise from north.
     station_bearings_deg: tuple[float, ...]
     # The best fit on the other side of the line through the stations, if
     # that is a different position (see ``locate``).
     alternative: Fix | None = None
+    # Which unknowns were fitted, in the order of PARAMETERS.
+    parameters: tuple[str, ...] = ("east", "north")
+    # Measured range / true distance (1 if not fitted). The deck unit's
+    # assumed sound speed divided by this is the true mean sound speed.
+    sound_speed_factor: float = 1.0
 
     @property
     def rms_m(self) -> float:
@@ -90,16 +99,32 @@ class Fix:
     @property
     def depth_fitted(self) -> bool:
         """Whether depth was solved for (``locate(..., fit_depth=True)``)."""
-        return len(self.covariance) == 3
+        return "depth" in self.parameters
+
+    @property
+    def sound_speed_fitted(self) -> bool:
+        """Whether the sound-speed factor was solved for."""
+        return "sound_speed" in self.parameters
+
+    def _sigma(self, name: str, range_sigma_m: float) -> float:
+        if name not in self.parameters:
+            raise ValueError(f"{name.replace('_', ' ')} was given, not fitted")
+        i = self.parameters.index(name)
+        return range_sigma_m * math.sqrt(self.covariance[i, i])
 
     def depth_sigma_m(self, range_sigma_m: float) -> float:
         """
         Standard deviation of the fitted depth for ranges with random errors
         of ``range_sigma_m`` (multiply by 1.96 for a 95% interval).
         """
-        if not self.depth_fitted:
-            raise ValueError("depth was given, not fitted")
-        return range_sigma_m * math.sqrt(self.covariance[2, 2])
+        return self._sigma("depth", range_sigma_m)
+
+    def sound_speed_sigma(self, range_sigma_m: float) -> float:
+        """
+        Standard deviation of the fitted sound-speed factor for ranges with
+        random errors of ``range_sigma_m`` (a fraction: 0.001 is 0.1%).
+        """
+        return self._sigma("sound_speed", range_sigma_m)
 
     def error_ellipse(
         self, range_sigma_m: float, confidence: float = 0.95
@@ -150,10 +175,10 @@ def _release_position(east: float, north: float, depth_m: float) -> np.ndarray:
     return np.array([east, north, -drop - depth_m])
 
 
-def _predicted_ranges(ships: np.ndarray, east: float, north: float, depth_m: float):
+def _predicted_ranges(ships, east: float, north: float, depth_m: float, scale: float):
     """
-    Predicted slant ranges and their derivatives with respect to (east,
-    north, depth): an (n, 3) Jacobian.
+    Predicted slant ranges, scale * |ship - release|, and their derivatives
+    with respect to (east, north, depth, scale): an (n, 4) Jacobian.
     """
     diff = _release_position(east, north, depth_m) - ships  # (n, 3)
     rho = np.linalg.norm(diff, axis=1)
@@ -167,7 +192,8 @@ def _predicted_ranges(ships: np.ndarray, east: float, north: float, depth_m: flo
     horizontal = (diff[:, :2] + diff[:, 2:3] * up_slope) / rho[:, None]
     # Deeper moves the release down: d(release)/d(depth) = (0, 0, -1).
     vertical = -diff[:, 2:3] / rho[:, None]
-    return rho, np.hstack([horizontal, vertical])
+    # A measured range is the true distance times the sound-speed factor.
+    return scale * rho, np.hstack([scale * horizontal, scale * vertical, rho[:, None]])
 
 
 # Stations whose spread across their main axis is less than this fraction of
@@ -255,7 +281,7 @@ def _first_estimates(ships: np.ndarray, ranges: np.ndarray, depth_m: float):
 
 @dataclass(frozen=True)
 class _Solution:
-    p: np.ndarray  # (east, north, depth)
+    p: np.ndarray  # (east, north, depth, sound-speed factor)
     residuals: np.ndarray
     jacobian: np.ndarray
     cost: float  # sum of squared residuals
@@ -263,15 +289,24 @@ class _Solution:
     converged: bool
 
 
-def _refine(ships, ranges, p, n_free, max_iterations, tolerance_m) -> _Solution:
+def _refine(ships, ranges, p, free, max_iterations, tolerance_m) -> _Solution:
     """
     Levenberg-Marquardt refinement from the start ``p`` = (east, north,
-    depth). Only the first ``n_free`` are adjusted: 2 keeps depth fixed.
+    depth, sound-speed factor). Only the unknowns at indices ``free`` are
+    adjusted.
     """
+    # To judge when a step is negligible, express it in metres of range: a
+    # change dk in the sound-speed factor changes a range S by about S dk.
+    metres_per_unit = np.array([1.0, 1.0, 1.0, float(np.mean(ranges))])[free]
+
+    def full(step):
+        out = np.zeros(len(PARAMETERS))
+        out[free] = step
+        return out
 
     def misfit(p):
         rho, jac = _predicted_ranges(ships, *p)
-        jac = jac[:, :n_free]
+        jac = jac[:, free]
         residuals = ranges - rho
         return residuals, jac, float(residuals @ residuals)
 
@@ -289,16 +324,16 @@ def _refine(ships, ranges, p, n_free, max_iterations, tolerance_m) -> _Solution:
         step = _solve_spd(jtj + damping * np.diag(np.diag(jtj)), jac.T @ residuals)
         if step is None:
             break  # a direction with no information: cannot step
-        if np.linalg.norm(step) < tolerance_m:
+        if np.linalg.norm(step * metres_per_unit) < tolerance_m:
             # The best step is negligible: we are at the minimum. (Checking
             # before trying the step matters: at the minimum, rounding makes
             # tiny steps look "not better", and rejecting them would only
             # inflate the damping for no gain.)
             converged = True
             break
-        trial = misfit(p + np.pad(step, (0, 3 - n_free)))
+        trial = misfit(p + full(step))
         if trial[2] < cost:  # better: accept, and trust the linearisation more
-            p = p + np.pad(step, (0, 3 - n_free))
+            p = p + full(step)
             residuals, jac, cost = trial
             damping = max(damping / 10, 1e-12)
         else:  # worse: reject, and take a shorter step next time
@@ -313,6 +348,7 @@ def locate(
     depth_m: float,
     *,
     fit_depth: bool = False,
+    fit_sound_speed: bool = False,
     max_iterations: int = 100,
     tolerance_m: float = 1e-4,
 ) -> Fix:
@@ -333,6 +369,13 @@ def locate(
         fit_depth: Solve for the depth as well (needs at least 4 ranges).
             How well the ranges determine it depends on the layout: see
             ``Fix.depth_sigma_m``.
+        fit_sound_speed: Solve for a factor k with measured range = k * true
+            distance, for a deck unit whose assumed sound speed is off
+            (needs at least 4 ranges, 5 with ``fit_depth``). With depth
+            given, k also absorbs any error in that depth. With depth fitted
+            too, the ships must be at a range of horizontal distances (some
+            near overhead): from a single circle, deeper and slower look the
+            same. See ``Fix.sound_speed_sigma``.
         max_iterations: Give up after this many refinement steps.
         tolerance_m: Stop when a step moves the estimate less than this.
 
@@ -345,9 +388,11 @@ def locate(
     ranges = np.asarray(slant_ranges_m, dtype=float)
     if not len(lats) == len(lons) == len(ranges):
         raise ValueError("lats, lons and slant_ranges_m must have the same length")
-    needed = MIN_STATIONS_FIT_DEPTH if fit_depth else MIN_STATIONS
+    free = [0, 1] + [2] * fit_depth + [3] * fit_sound_speed
+    needed = max(MIN_STATIONS, len(free) + 1)
     if len(ranges) < needed:
-        what = " to fit depth" if fit_depth else ""
+        fitted = [PARAMETERS[i].replace("_", " ") for i in free[2:]]
+        what = f" to fit {' and '.join(fitted)}" if fitted else ""
         raise ValueError(f"need at least {needed} ranges{what}, got {len(ranges)}")
 
     frame = LocalFrame.centred_on(lats, lons)
@@ -360,8 +405,8 @@ def locate(
             _refine(
                 ships,
                 ranges,
-                np.append(start, depth_m),
-                3 if fit_depth else 2,
+                np.append(start, [depth_m, 1.0]),
+                free,
                 max_iterations,
                 tolerance_m,
             )
@@ -371,7 +416,7 @@ def locate(
     )
 
     def to_fix(s: _Solution, alternative: Fix | None = None) -> Fix:
-        release = _release_position(*s.p)
+        release = _release_position(*s.p[:3])
         lat, lon, height = frame.to_geographic(*release)
         return Fix(
             lat=lat,
@@ -386,6 +431,8 @@ def locate(
                 for de, dn in ships[:, :2] - s.p[:2]
             ),
             alternative=alternative,
+            parameters=tuple(PARAMETERS[i] for i in free),
+            sound_speed_factor=float(s.p[3]),
         )
 
     distinct = np.linalg.norm(best.p[:2] - other.p[:2]) > SAME_MINIMUM_M
@@ -466,13 +513,18 @@ MIRROR_MIN_DELTA = 21.6
 # it. An echo-sounder depth is good to about 1-2% (it also assumes a sound
 # speed), so a fitted depth less certain than that adds nothing.
 DEPTH_RELATIVE_LIMIT = 0.02
+# Warn about a fitted sound-speed factor whose 95% interval is wider than
+# +-1%: the nominal 1500 m/s is usually within a couple of percent of the
+# true mean sound speed, so a factor less certain than that adds little.
+SOUND_SPEED_LIMIT = 0.01
 
 
 @dataclass(frozen=True)
 class GeometryWarning:
     """A weakness of the survey layout, with a stable code for programs."""
 
-    code: str  # "mirror", "depth_poor", "elongated" or "one_sided"
+    # "mirror", "depth_poor", "sound_speed_poor", "elongated" or "one_sided"
+    code: str
     message: str
 
 
@@ -517,6 +569,20 @@ def geometry_warnings(fix: Fix, range_sigma_m: float) -> list[GeometryWarning]:
                     f"\N{PLUS-MINUS SIGN} {half_width:.0f} m at 95%). Use the "
                     "known depth instead, or add ranges from near overhead and "
                     "from all round.",
+                )
+            )
+
+    if fix.sound_speed_fitted:
+        half_width = 1.96 * fix.sound_speed_sigma(range_sigma_m)
+        if half_width > SOUND_SPEED_LIMIT:
+            warnings.append(
+                GeometryWarning(
+                    "sound_speed_poor",
+                    f"The ranges determine the sound-speed factor poorly "
+                    f"({fix.sound_speed_factor:.4f} \N{PLUS-MINUS SIGN} "
+                    f"{half_width:.4f} at 95%). Add ranges from both near "
+                    "overhead and far off, or give the depth instead of "
+                    "fitting it.",
                 )
             )
 

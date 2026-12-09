@@ -35,6 +35,11 @@ All notable changes to `releasefinder` are documented in this file. The format i
   4 or more ranges; `Fix.depth_sigma_m()` gives its uncertainty, and a
   `depth_poor` warning says when the layout cannot pin it down (95% interval
   wider than 2% of the depth).
+- `locate(..., fit_sound_speed=True)` solves for a factor k (measured range =
+  k × true distance) for a deck unit with the wrong sound speed, given one
+  range more than there are unknowns; `Fix.sound_speed_factor` and
+  `Fix.sound_speed_sigma()` report it, and a `sound_speed_poor` warning says
+  when the layout cannot pin it down.
 
 ### Fixed
 
