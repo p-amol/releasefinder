@@ -113,6 +113,19 @@ Notes:
   estimate of where and when it reaches the surface (depth 0).
 - To check: whether the release model used can report its own depth or
   tilt acoustically. If so, that removes unknowns and helps a lot.
+- **Recommended course to the pick-up.** From the ship's current position
+  (typed, or read from the GPS, see below) and the predicted surfacing point
+  and time, the app should recommend a direction (bearing) for the ship to
+  steer, with the distance, and the speed needed to arrive in time:
+  - aim for where the buoy is predicted to be when the ship arrives, not
+    where it is now, since it keeps drifting (an intercept course);
+  - show the uncertainty of the surfacing point (an ellipse), so the ship
+    knows how wide an area to watch;
+  - suggest waiting at a safe distance rather than directly over the
+    predicted point, since a mooring surfacing under the ship is a hazard;
+  - update the recommendation as new ranges come in.
+  This is advice for the bridge, not a navigation instruction: the
+  master decides the approach (wind, sea state, traffic).
 
 ### Reading the ship's instruments directly (GPS, echo sounder)
 
