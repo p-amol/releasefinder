@@ -1,0 +1,59 @@
+# A guide to the releasefinder code
+
+This guide explains the code in this repository so that you can read it,
+check it and change it yourself. It assumes you know some Python and school
+mathematics (Pythagoras, a little algebra, what a derivative is). Everything
+beyond that, such as least squares, Jacobians, covariance and Cholesky
+decomposition, is explained here from the start.
+
+Each chapter covers one idea, says which file and function it is about, and
+ends with a short **Try it yourself** section you can run. Run the snippets
+from the `python/` folder with `.venv/bin/python`.
+
+## Reading order
+
+| # | Chapter | What you will understand |
+|---|---|---|
+| 1 | [The problem](01-the-problem.md) | What an acoustic release is, what a slant range is, and what "locating" it means |
+| 2 | [Coordinates](02-coordinates.md) | `geodesy.py`: why we turn latitude/longitude into metres, and how |
+| 3 | [The prototype](03-the-prototype.md) | `triangulation.py`: the original method, and what is wrong with it |
+| 4 | [Least squares, gently](04-least-squares.md) | The idea behind every solver here: residuals, the cost, Gauss–Newton, Levenberg–Marquardt |
+| 5 | [The new solver, function by function](05-the-solver.md) | `solver.py`: `locate()` and everything it calls |
+| 6 | [How sure are we? Uncertainty and the error ellipse](06-uncertainty.md) | Covariance, the error ellipse, and what it does *not* cover |
+| 7 | [Geometry warnings](07-geometry-warnings.md) | `geometry_warnings()`: one-sided surveys, mirror images, and the thresholds |
+| 8 | [Fitting depth and sound speed](08-depth-and-sound-speed.md) | The optional unknowns, and when they can or cannot be found |
+| 9 | [The app](09-the-app.md) | `app.py`, `plot.py`, `__main__.py`: how the Streamlit app works |
+| 10 | [Tests](10-tests.md) | How the code is tested, and why "known truth" matters |
+| 11 | [Tooling and workflow](11-tooling-and-workflow.md) | Packaging, ruff, CI, git branches, commits and pull requests |
+| – | [Glossary](glossary.md) | Short definitions of every term used |
+
+If you only have an hour, read chapters 1, 4 and 5.
+
+## How the pieces fit together
+
+```mermaid
+flowchart LR
+    A[Ship positions<br/>lat, lon] --> G[geodesy.py<br/>to metres]
+    B[Slant ranges<br/>and depth] --> S
+    G --> S[solver.py<br/>locate]
+    S --> F[Fix<br/>position, residuals,<br/>covariance]
+    F --> E[error ellipse]
+    F --> W[geometry_warnings]
+    P[triangulation.py<br/>old prototype] -.still used by.-> APP[app.py<br/>Streamlit]
+```
+
+The app still uses the old prototype (`triangulation.py`). Switching it to the
+new solver is part of roadmap step 2 (see [`docs/roadmap.md`](../roadmap.md)).
+
+## Keeping this guide true
+
+The figures are drawn by [`figures/make_figures.py`](figures/make_figures.py)
+using the real code, so they show what the code actually does. When the solver
+changes, run it again from `python/`:
+
+```bash
+.venv/bin/python ../docs/guide/figures/make_figures.py
+```
+
+The guide describes the code as of the sound-speed pull request (#5). If the
+code and this guide ever disagree, the code is right and the guide needs fixing.

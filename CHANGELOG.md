@@ -40,6 +40,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   range more than there are unknowns; `Fix.sound_speed_factor` and
   `Fix.sound_speed_sigma()` report it, and a `sound_speed_poor` warning says
   when the layout cannot pin it down.
+- `docs/guide/`: a guide to the code for readers new to the methods: the
+  problem, coordinates, the prototype, least squares, the solver function by
+  function, uncertainty, geometry warnings, depth and sound speed, the app,
+  tests and tooling, with figures drawn from the real code.
 
 ### Fixed
 
