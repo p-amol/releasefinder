@@ -176,11 +176,76 @@ more", so a badly broken file does not fill the screen. If no row at all is
 usable, the app reports an error and keeps the data it had, instead of
 pretending the file loaded.
 
+## Survey guidance
+
+The best solver cannot rescue a poor survey, so the app gives advice in two
+places.
+
+**Before the survey**, a collapsed "Survey guidance" section at the top of
+the page (the text is `SURVEY_GUIDANCE`): steam out to 1.5 × the depth,
+surround the release, add a range from overhead if the depth is uncertain,
+enter the transducer's position rather than the GPS antenna's, note the
+position at the moment of each ping, and set the typical range error.
+
+**After a calculation**, `radius_advice` looks at how far out this survey's
+ships actually were, and adds a blue note when they were mostly close in.
+
+### Why 1.5 × the depth
+
+Chapter 3 showed that a range error of 1 m moves the horizontal position by
+S/h metres, where S is the slant range and h the horizontal distance. With
+h = r × depth, Pythagoras gives S/h = √(1 + 1/r²). To check that this really
+drives the answer, four ships were placed evenly round a release 4744 m deep
+at different radii, and the solver's 95% ellipse measured (σ = 5 m):
+
+| radius / depth | S/h | ellipse semi-major |
+|---|---|---|
+| 0.2 | 5.10 | 44.3 m |
+| 0.4 | 2.69 | 23.4 m |
+| 0.7 | 1.74 | 15.1 m |
+| 1.0 | 1.41 | 12.3 m |
+| 1.5 | 1.20 | 10.4 m |
+| 2.0 | 1.12 | 9.7 m |
+| 3.0 | 1.05 | 9.1 m |
+
+The ellipse is exactly proportional to S/h. Most of the gain is had by 1.5:
+doubling the steaming to 3 × the depth shrinks the ellipse by only another
+13%, and longer ranges are in practice noisier (weaker echoes, more bending of
+the sound path). The example survey, at about 0.4 × the depth, has an
+ellipse more than twice as large as it would have been.
+
+### `horizontal_distances_m` and `radius_advice`
+
+`horizontal_distances_m(fix, lats, lons)` puts each ship in the local frame
+centred on the answer (chapter 2) and takes √(east² + north²).
+
+`radius_advice` takes the **median** of these distances, the middle value
+once they are sorted, and divides by the depth. The median rather than the
+mean, because a careful surveyor may add one range from overhead on purpose
+(for the depth); with the mean that single short distance would drag the
+average down and set off the advice. If the ratio r is below 1.5 it
+returns a note with √(1 + 1/r²) for this survey and for 1.5, otherwise
+`None`. It is shown with `st.info` (blue), not `st.warning` (yellow): the
+result is not wrong, the advice is for next time.
+
+### The GPS offset and the ping time
+
+These two are not random errors, so the error ellipse does not include them:
+
+- **The GPS antenna** may be tens of metres from the transducer. If the ship
+  heads the same way at every ping, every position is shifted the same way
+  and the answer moves with it; if it heads different ways, the shifts point
+  in different directions and the fit gets worse.
+- **The ping time.** The sound goes down and back, about 6 s at 4500 m. A
+  ship drifting at 1 m/s moves 6 m during one ping, and 60 m in the minute
+  before someone writes the position down.
+
+The roadmap's "Future ideas" includes reading the GPS from the ship's
+computer at the moment of each ping, which would remove the second problem.
+
 ## Still to do (roadmap step 2, second part)
 
 - **Item 9:** the 3-D view should show depth.
-- **Survey guidance** in the app: survey radius, GPS-to-transducer offset,
-  and taking the ship's position at the moment of each ping.
 
 ## Try it yourself
 
