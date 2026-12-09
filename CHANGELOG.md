@@ -31,6 +31,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   one side of the release, when the error ellipse is more than 3 times longer
   than it is wide, and when the mirror-image solution fits too nearly as well
   to rule out. `Fix.station_bearings_deg` gives the direction to each ship.
+- `locate(..., fit_depth=True)` solves for the release depth as well, given
+  4 or more ranges; `Fix.depth_sigma_m()` gives its uncertainty, and a
+  `depth_poor` warning says when the layout cannot pin it down (95% interval
+  wider than 2% of the depth).
 
 ### Fixed
 

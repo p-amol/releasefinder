@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from releasefinder import solver
 from releasefinder.geodesy import LocalFrame, geodetic_to_ecef
 from releasefinder.solver import Fix, geometry_warnings, locate
 
@@ -347,3 +348,86 @@ def test_mirror_warning_is_trustworthy():
     assert quiet > 150  # the test means something: many fixes go unwarned
     assert quiet_wrong == 0
     assert wrong > 20 and wrong_warned == wrong
+
+
+# --- Hand-written linear algebra (ported line by line to Kotlin) -------------
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_spd_solve_and_inverse_match_numpy(n):
+    rng = np.random.default_rng(n)
+    a = rng.normal(size=(n + 3, n))
+    m = a.T @ a  # symmetric positive definite, like J^T J
+    b = rng.normal(size=n)
+    assert solver._solve_spd(m, b) == pytest.approx(np.linalg.solve(m, b))
+    assert solver._inverse_spd(m) == pytest.approx(np.linalg.inv(m))
+
+
+def test_spd_singular_matrix():
+    m = np.array([[1.0, 2.0, 0.0], [2.0, 4.0, 0.0], [0.0, 0.0, 1.0]])
+    assert solver._solve_spd(m, np.ones(3)) is None
+    assert np.all(np.isinf(solver._inverse_spd(m)))
+
+
+# --- Fitting depth -------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("lat", "lon"),
+    [(0.0, 77.36), (72.0, 10.0), (-60.0, 179.99)],
+    ids=["equator", "arctic", "southern-antimeridian"],
+)
+def test_fit_depth_recovers_truth_from_a_poor_guess(lat, lon):
+    lats, lons, ranges = survey(lat, lon, depth_m=4000, radius_m=6000)
+    fix = locate(lats, lons, ranges, depth_m=4300, fit_depth=True)
+    assert fix.converged and fix.depth_fitted
+    assert fix.depth_m == pytest.approx(4000, abs=0.01)
+    assert miss_m(fix, lat, lon) < 0.01
+
+
+def test_fit_depth_needs_four_ranges():
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000, n=3)
+    with pytest.raises(ValueError, match="at least 4 ranges to fit depth"):
+        locate(lats, lons, ranges, depth_m=4000, fit_depth=True)
+
+
+def test_depth_sigma_only_when_fitted():
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000)
+    with pytest.raises(ValueError, match="not fitted"):
+        locate(lats, lons, ranges, depth_m=4000).depth_sigma_m(5.0)
+
+
+def test_surrounding_ships_fit_depth_at_no_cost_to_position():
+    """With a symmetric layout a depth error shifts every range alike."""
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000)
+    fitted = locate(lats, lons, ranges, depth_m=4000, fit_depth=True)
+    fixed = locate(lats, lons, ranges, depth_m=4000)
+    assert fitted.error_ellipse(5.0).semi_major_m == pytest.approx(
+        fixed.error_ellipse(5.0).semi_major_m, rel=0.01
+    )
+    assert fitted.depth_sigma_m(5.0) < 5.0
+    assert codes(fitted) == []
+
+
+@pytest.mark.parametrize(
+    "bearings_deg", [None, [30, 75, 120, 165]], ids=["surrounded", "one-sided"]
+)
+def test_depth_sigma_matches_scatter(bearings_deg):
+    """Monte Carlo against known truth: the 95% depth interval holds ~95%."""
+    trials, sigma, inside = 300, 5.0, 0
+    for seed in range(trials):
+        lats, lons, ranges = survey(
+            30.0, 20.0, 4000, 6000, noise_m=sigma, seed=seed, bearings_deg=bearings_deg
+        )
+        fix = locate(lats, lons, ranges, depth_m=4050, fit_depth=True)
+        inside += abs(fix.depth_m - 4000) <= 1.96 * fix.depth_sigma_m(sigma)
+    assert 0.91 < inside / trials < 0.99
+
+
+def test_straight_track_cannot_fit_depth():
+    """Ranges from a line depend only on (distance from line)^2 + depth^2."""
+    lats, lons, ranges, _ = track_survey(
+        30.0, 20.0, 4000, 3000, [-4000, -2000, 0, 2000, 4000]
+    )
+    fix = locate(lats, lons, ranges, depth_m=4100, fit_depth=True)
+    assert "depth_poor" in codes(fix)
