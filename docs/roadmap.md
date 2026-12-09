@@ -50,6 +50,13 @@ fall-back during descent, not solver error.
 8. Bathymetry download failures happen at draw time, outside the `try`.
 9. The "3D" view draws everything at z = 0.
 10. Invalid CSV rows are dropped without telling the user.
+11. **Maps need the internet.** Cartopy downloads Natural Earth map data the
+    first time it draws (ocean outline about 7 MB, bathymetry layers about
+    21 MB). On a computer that has not drawn a map before, the standard map
+    fails offline even with bathymetry off; the app then reports "Error in
+    calculation" and loses the map and the CSV download. (Checked on
+    2026-12-09 by drawing with an empty map-data folder and no network. The
+    3-D Plotly view works offline.)
 
 ### Survey guidance to surface in the app
 
@@ -58,6 +65,11 @@ fall-back during descent, not solver error.
 - Ship position should be taken at the moment of each ping.
 
 ## Plan
+
+**Requirement: everything must work offline.** At sea there is usually no
+internet. Nothing may download data while the app runs: anything it needs
+(map data included) is installed with it, or the feature degrades gracefully
+without it. Installing the app before sailing may use the internet.
 
 1. **New solver (Python)**
    - Local east/north coordinates in metres around the station centroid.
@@ -69,7 +81,105 @@ fall-back during descent, not solver error.
    - Report RMS misfit (m), error ellipse, geometry and mirror warnings.
    - Validate against the shared `testdata/` cases, adding synthetic cases
      with known truth.
-2. **App fixes:** items 7–10 above, and survey guidance in the app.
+2. **App fixes:** items 7–11 above, and survey guidance in the app.
 3. **Android app (Kotlin)** in `android/`: port the solver (no libraries
    needed), offline plot on a latitude/longitude grid, system file picker and
    share for CSV, tests that run the same `testdata/` cases.
+
+## Future ideas (not scheduled)
+
+Ideas noted for later. They are not part of the plan above yet; each needs
+more information before it can be designed.
+
+### Tracking a rising mooring
+
+If a mooring loses buoyancy and comes up slowly, the release is moving: it
+rises and drifts with the current. The app should show which way it is
+drifting, so the ship can be in position when it surfaces.
+
+Notes:
+
+- The solver's model would change from "a fixed point" to "a moving point":
+  a starting position and depth, plus a horizontal drift velocity and a rise
+  rate (for example, east₀, north₀, depth₀, v_east, v_north, v_up). That is
+  the same least-squares method with more unknowns, so it fits the
+  Levenberg–Marquardt solver as it is (with constant velocity; more
+  complicated motion would need more unknowns).
+- Every ping would need its **time** as well as the ship's position, so the
+  input format gains a time column.
+- Six unknowns need well over six ranges, taken from different directions
+  over time: the ship should keep moving around the release.
+- Output: the drift direction and speed with their uncertainties, and an
+  estimate of where and when it reaches the surface (depth 0).
+- To check: whether the release model used can report its own depth or
+  tilt acoustically. If so, that removes unknowns and helps a lot.
+- **Recommended course to the pick-up.** From the ship's current position
+  (typed, or read from the GPS, see below) and the predicted surfacing point
+  and time, the app should recommend a direction (bearing) for the ship to
+  steer, with the distance, and the speed needed to arrive in time:
+  - aim for where the buoy is predicted to be when the ship arrives, not
+    where it is now, since it keeps drifting (an intercept course);
+  - show the uncertainty of the surfacing point (an ellipse), so the ship
+    knows how wide an area to watch;
+  - suggest waiting at a safe distance rather than directly over the
+    predicted point, since a mooring surfacing under the ship is a hazard;
+  - update the recommendation as new ranges come in.
+  This is advice for the bridge, not a navigation instruction: the
+  master decides the approach (wind, sea state, traffic).
+
+### Background maps for the PC version
+
+The app's map (roadmap step 2) is drawn without any downloaded background,
+so it cannot fail at sea. A coastline and bathymetry background could be
+added to the PC version later, as long as it stays offline:
+
+- ship the map data with the app (Natural Earth is public domain: ocean
+  outline about 7 MB, bathymetry bands about 21 MB, land and coastline about
+  2 MB), never download it while running;
+- or show it only when it is already present, and draw the plain map when
+  it is not.
+
+Natural Earth is world-scale (about 1:10 million), so over a survey area of
+a few kilometres its bathymetry is one or two flat colours and the
+coastline only appears near land. A more detailed bathymetry grid (for
+example GEBCO) would show more, at a larger size.
+
+### Reading the ship's instruments directly (GPS, echo sounder)
+
+Instead of typing positions and depths, the app would read them from the
+ship's own computer system: the GPS position at the moment of each ping (see
+"Survey guidance" above) and, if available, the echo-sounder depth.
+
+Notes (to be confirmed with the ship's technicians):
+
+- Many ships distribute GPS as **NMEA 0183** text messages (for example
+  `$GPGGA` or `$GPRMC` lines with latitude, longitude and time), either on a
+  serial port (RS-232/RS-422) or broadcast over the ship's network (UDP).
+  Some use NMEA 2000 or a ship-wide data system instead.
+- Questions to ask on board: which interface (serial port, or network
+  address and port), the serial settings if serial, which message types
+  are sent, which GPS antenna it is, and that antenna's offset from the
+  transducer.
+- If the deck unit can also send its ranges to a computer, both could be
+  logged together automatically, with matching times.
+- Desktop first: Python can read serial ports (`pyserial`) and network
+  broadcasts (standard sockets), and parse NMEA (for example `pynmea2`). An
+  Android phone could receive a network broadcast over the ship's Wi-Fi.
+
+Echo sounder (if available):
+
+- Echo sounders often send depth as NMEA sentences too (for example `$SDDPT`
+  or `$SDDBT`, depth below the transducer), over the same kinds of serial or
+  network connection; some multibeam systems use their own formats.
+- The solver needs the depth of the release below the ship's transducer:
+  water depth minus the release's height above the seafloor minus the
+  transducer's depth. The app would take the water depth from the echo
+  sounder and ask for the other two once.
+- The depth under the ship changes as it moves, while the release sits at
+  one spot. A depth logged when the ship is nearly overhead, or a log of
+  depth along the track, would be more useful than a single reading.
+- The echo sounder also assumes a sound speed. Recording which one ties in
+  with the sound-speed factor in the solver (`fit_sound_speed`).
+- Questions to ask on board: is the echo-sounder output available on the
+  network or a serial port, which sentences, the transducer depth it reports
+  depth below, and the sound speed it is set to.
