@@ -6,6 +6,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from releasefinder import solver
 from releasefinder.geodesy import LocalFrame, geodetic_to_ecef
 from releasefinder.solver import Fix, geometry_warnings, locate
 
@@ -347,3 +348,22 @@ def test_mirror_warning_is_trustworthy():
     assert quiet > 150  # the test means something: many fixes go unwarned
     assert quiet_wrong == 0
     assert wrong > 20 and wrong_warned == wrong
+
+
+# --- Hand-written linear algebra (ported line by line to Kotlin) -------------
+
+
+@pytest.mark.parametrize("n", [2, 3, 4])
+def test_spd_solve_and_inverse_match_numpy(n):
+    rng = np.random.default_rng(n)
+    a = rng.normal(size=(n + 3, n))
+    m = a.T @ a  # symmetric positive definite, like J^T J
+    b = rng.normal(size=n)
+    assert solver._solve_spd(m, b) == pytest.approx(np.linalg.solve(m, b))
+    assert solver._inverse_spd(m) == pytest.approx(np.linalg.inv(m))
+
+
+def test_spd_singular_matrix():
+    m = np.array([[1.0, 2.0, 0.0], [2.0, 4.0, 0.0], [0.0, 0.0, 1.0]])
+    assert solver._solve_spd(m, np.ones(3)) is None
+    assert np.all(np.isinf(solver._inverse_spd(m)))

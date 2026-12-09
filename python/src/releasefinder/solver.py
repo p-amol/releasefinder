@@ -257,10 +257,9 @@ def _refine(ships, ranges, depth_m, p, max_iterations, tolerance_m) -> _Solution
         # Levenberg-Marquardt adds damping to the diagonal: small damping is
         # a full Gauss-Newton step, large damping a short, cautious one.
         jtj = jac.T @ jac
-        inverse = _inverse_2x2(jtj + damping * np.diag(np.diag(jtj)))
-        if not np.all(np.isfinite(inverse)):
+        step = _solve_spd(jtj + damping * np.diag(np.diag(jtj)), jac.T @ residuals)
+        if step is None:
             break  # a direction with no information: cannot step
-        step = inverse @ (jac.T @ residuals)
         if np.linalg.norm(step) < tolerance_m:
             # The best step is negligible: we are at the minimum. (Checking
             # before trying the step matters: at the minimum, rounding makes
@@ -338,7 +337,7 @@ def locate(
             residuals_m=s.residuals,
             iterations=s.iterations,
             converged=s.converged,
-            covariance=_inverse_2x2(s.jacobian.T @ s.jacobian),
+            covariance=_inverse_spd(s.jacobian.T @ s.jacobian),
             station_bearings_deg=tuple(
                 math.degrees(math.atan2(de, dn)) % 360 for de, dn in ships[:, :2] - s.p
             ),
@@ -349,21 +348,63 @@ def locate(
     return to_fix(best, to_fix(other) if distinct else None)
 
 
-def _inverse_2x2(m: np.ndarray) -> np.ndarray:
+def _cholesky(m: np.ndarray) -> np.ndarray | None:
     """
-    Inverse of a symmetric 2x2 matrix, written out so it ports directly.
+    Cholesky factor of a symmetric positive-definite matrix: the lower
+    triangular L with L L^T = m, or None if m is (numerically) singular.
+
+    Column by column, m[j][j] = sum_k L[j][k]**2 gives the diagonal and
+    m[i][j] = sum_k L[i][k] L[j][k] the entries below it. A pivot that is not
+    clearly positive means a direction the data say nothing about.
+    """
+    n = len(m)
+    factor = np.zeros((n, n))
+    for j in range(n):
+        pivot = m[j, j] - factor[j, :j] @ factor[j, :j]
+        if not pivot > 1e-12 * m[j, j]:  # also catches zero and NaN
+            return None
+        factor[j, j] = math.sqrt(pivot)
+        for i in range(j + 1, n):
+            factor[i, j] = (m[i, j] - factor[i, :j] @ factor[j, :j]) / factor[j, j]
+    return factor
+
+
+def _solve_spd(m: np.ndarray, b: np.ndarray) -> np.ndarray | None:
+    """
+    Solve m x = b for symmetric positive-definite m, or None if m is singular.
+
+    With m = L L^T, solve L y = b from the top down, then L^T x = y from the
+    bottom up: each row has only one new unknown.
+    """
+    factor = _cholesky(m)
+    if factor is None:
+        return None
+    n = len(b)
+    y = np.zeros(n)
+    for i in range(n):
+        y[i] = (b[i] - factor[i, :i] @ y[:i]) / factor[i, i]
+    x = np.zeros(n)
+    for i in reversed(range(n)):
+        x[i] = (y[i] - factor[i + 1 :, i] @ x[i + 1 :]) / factor[i, i]
+    return x
+
+
+def _inverse_spd(m: np.ndarray) -> np.ndarray:
+    """
+    Inverse of a symmetric positive-definite matrix, column by column.
 
     Linearising around the solution, a small change dS in the ranges moves
-    the position by (J^T J)^-1 J^T dS. If the range errors are independent
-    with variance sigma**2, the position's covariance is therefore
-    sigma**2 (J^T J)^-1. A singular J^T J (all stations on one line through
-    the release) leaves a direction unconstrained: infinite variance.
+    the unknowns by (J^T J)^-1 J^T dS. If the range errors are independent
+    with variance sigma**2, the unknowns' covariance is therefore
+    sigma**2 (J^T J)^-1. A singular J^T J (for example all stations on one
+    line through the release) leaves a direction unconstrained: infinite
+    variance.
     """
-    (a, b), (_, c) = m
-    det = a * c - b * b
-    if det <= 1e-12 * (a * c):
-        return np.full((2, 2), math.inf)
-    return np.array([[c, -b], [-b, a]]) / det
+    n = len(m)
+    columns = [_solve_spd(m, np.eye(n)[k]) for k in range(n)]
+    if any(c is None for c in columns):
+        return np.full((n, n), math.inf)
+    return np.column_stack(columns)
 
 
 # --- Geometry warnings ---------------------------------------------------------
