@@ -431,3 +431,95 @@ def test_straight_track_cannot_fit_depth():
     )
     fix = locate(lats, lons, ranges, depth_m=4100, fit_depth=True)
     assert "depth_poor" in codes(fix)
+
+
+# --- Fitting a sound-speed factor -----------------------------------------------
+
+
+def rings(radii, depth_m=4000, factor=1.0, noise_m=0.0, seed=0, lat=30.0, lon=20.0):
+    """
+    Ships on concentric circles (radius 0: one ship overhead), with every
+    range multiplied by ``factor``, as a deck unit with the wrong sound
+    speed would report them.
+    """
+    lats, lons, ranges = [], [], []
+    for j, radius in enumerate(radii):
+        la, lo, r = survey(
+            lat,
+            lon,
+            depth_m,
+            radius,
+            n=6 if radius else 1,
+            noise_m=noise_m,
+            seed=seed * 10 + j,
+            bearings_deg=None if radius else [0],
+        )
+        lats += la
+        lons += lo
+        ranges += [factor * x for x in r]
+    return lats, lons, ranges
+
+
+@pytest.mark.parametrize(
+    ("radii", "fit_depth"),
+    [([6000], False), ([6000, 0], True), ([2000, 8000], True)],
+    ids=["circle", "circle+overhead+depth", "two-rings+depth"],
+)
+def test_fit_sound_speed_recovers_truth(radii, fit_depth):
+    lats, lons, ranges = rings(radii, factor=1.02)
+    # A fitted depth starts from a poor guess; a given one must be right.
+    depth_m = 4200 if fit_depth else 4000
+    fix = locate(lats, lons, ranges, depth_m, fit_depth=fit_depth, fit_sound_speed=True)
+    assert fix.converged and fix.sound_speed_fitted
+    assert fix.sound_speed_factor == pytest.approx(1.02, abs=1e-6)
+    assert fix.depth_m == pytest.approx(4000, abs=0.01)
+    assert miss_m(fix, 30.0, 20.0) < 0.01
+    assert codes(fix) == []
+
+
+def test_ignoring_sound_speed_moves_a_one_sided_fix():
+    """Why the factor matters: a 2% error moves a one-sided fix by ~100 m."""
+    lats, lons, ranges = survey(
+        30.0, 20.0, 4000, 6000, bearings_deg=[30, 60, 90, 120, 150]
+    )
+    ranges = [1.02 * r for r in ranges]
+    assert miss_m(locate(lats, lons, ranges, depth_m=4000), 30.0, 20.0) > 50
+    fix = locate(lats, lons, ranges, depth_m=4000, fit_sound_speed=True)
+    assert miss_m(fix, 30.0, 20.0) < 0.01
+
+
+def test_fit_sound_speed_needs_enough_ranges():
+    lats, lons, ranges = rings([6000])
+    with pytest.raises(ValueError, match="at least 5 ranges to fit depth and sound"):
+        locate(
+            lats[:4], lons[:4], ranges[:4], 4000, fit_depth=True, fit_sound_speed=True
+        )
+    with pytest.raises(ValueError, match="sound speed was given, not fitted"):
+        locate(lats, lons, ranges, 4000).sound_speed_sigma(5.0)
+
+
+def test_single_circle_cannot_separate_depth_and_sound_speed():
+    """Every ship at one distance: deeper and slower change all ranges alike."""
+    lats, lons, ranges = rings([6000], factor=1.02)
+    fix = locate(lats, lons, ranges, 4000, fit_depth=True, fit_sound_speed=True)
+    assert "sound_speed_poor" in codes(fix)
+    assert "depth_poor" in codes(fix)
+
+
+@pytest.mark.parametrize(
+    ("radii", "fit_depth"),
+    [([6000, 0], False), ([2000, 8000], True)],
+    ids=["depth-given", "depth-fitted"],
+)
+def test_sound_speed_sigma_matches_scatter(radii, fit_depth):
+    """Monte Carlo against known truth: the 95% interval holds ~95%."""
+    trials, sigma, inside = 300, 5.0, 0
+    for seed in range(trials):
+        lats, lons, ranges = rings(radii, factor=1.02, noise_m=sigma, seed=seed)
+        fix = locate(
+            lats, lons, ranges, 4000, fit_depth=fit_depth, fit_sound_speed=True
+        )
+        inside += abs(fix.sound_speed_factor - 1.02) <= 1.96 * fix.sound_speed_sigma(
+            sigma
+        )
+    assert 0.91 < inside / trials < 0.99
