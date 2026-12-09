@@ -223,6 +223,20 @@ more", so a badly broken file does not fill the screen. If no row at all is
 usable, the app reports an error and keeps the data it had, instead of
 pretending the file loaded.
 
+## Descriptions for screen readers
+
+Someone using a screen reader hears a picture or a table only through a
+short text description, the `alt=` argument (as in "alternative text"). The
+app gives one to each table, to the map and to the 3-D view. A good
+description says what the display **tells you**, not what kind of display it
+is: "Map: the range circles of 3 ship positions cross at the fix, 0.003617°N
+77.362780°E", rather than "a map". The text is built from the result, so it
+stays true for every survey.
+
+`alt=` needs Streamlit 1.68 or later, which `pyproject.toml` now requires.
+The test `test_every_display_is_described_for_screen_readers` reads the
+descriptions back from the app and checks that none is missing.
+
 ## Survey guidance
 
 The best solver cannot rescue a poor survey, so the app gives advice in two

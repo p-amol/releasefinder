@@ -56,7 +56,14 @@ All notable changes to `releasefinder` are documented in this file. The format i
   ships were mostly closer than 1.5 × the depth, with how much that
   magnified the range errors.
 
+- The tables, the map and the 3-D view carry a short description for screen
+  readers (`alt=`), saying what each shows: for example where the range
+  circles cross, or the largest misfit.
+
 ### Changed
+
+- The app needs Streamlit 1.68 or later (for those descriptions), and no
+  longer uses the deprecated `use_container_width`.
 
 - The app uses the new solver: one release depth (optionally fitted)
   instead of a depth per row, an optional sound-speed factor, and results in

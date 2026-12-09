@@ -182,3 +182,24 @@ def test_example_survey_is_advised_to_go_wider():
     at = run_example()
     [info] = at.info
     assert "typically 0.4 times the depth" in info.value
+
+
+def alt_texts(at):
+    """The screen-reader descriptions of the tables, map and 3-D view."""
+    texts = [table.proto.alt for table in at.dataframe]  # incl. the editor
+    texts += [img.alt for image in at.get("image") for img in image.proto.imgs]
+    texts += [chart.proto.alt for chart in at.get("plotly_chart")]
+    return texts
+
+
+@pytest.mark.parametrize(
+    ("view", "picture"),
+    [("Map", "range circles of 3 ship positions"), ("3D view", "4744 m below")],
+)
+def test_every_display_is_described_for_screen_readers(view, picture):
+    texts = alt_texts(run_example(view))
+
+    assert len(texts) == 3  # input table, results table, map or 3-D view
+    assert all(text.strip() for text in texts)
+    assert any("largest misfit is 16.4 m" in text for text in texts)
+    assert any(picture in text and "0.003617°N" in text for text in texts)
