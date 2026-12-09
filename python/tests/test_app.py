@@ -1,6 +1,5 @@
 """Run the Streamlit app headlessly on its built-in example data."""
 
-import socket
 from pathlib import Path
 
 import pytest
@@ -10,17 +9,6 @@ import releasefinder
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 APP = Path(releasefinder.__file__).with_name("app.py")
-
-
-@pytest.fixture
-def no_network(monkeypatch):
-    """Make any attempt to open a network connection fail loudly."""
-
-    def refuse(*args, **kwargs):
-        raise OSError("network access attempted while offline")
-
-    monkeypatch.setattr(socket, "socket", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
 
 
 def run_example(view="Map"):

@@ -12,17 +12,6 @@ from releasefinder.plot import survey_map
 from releasefinder.solver import locate
 
 
-@pytest.fixture
-def no_network(monkeypatch):
-    """Make any attempt to open a network connection fail loudly."""
-
-    def refuse(*args, **kwargs):
-        raise OSError("network access attempted while offline")
-
-    monkeypatch.setattr(socket, "socket", refuse)
-    monkeypatch.setattr(socket, "create_connection", refuse)
-
-
 def test_survey_map_draws_offline(case, no_network):
     stations = case["stations"]
     lats = [s["lat"] for s in stations]
@@ -48,6 +37,21 @@ def test_survey_map_draws_offline(case, no_network):
     fig.savefig(io.BytesIO(), format="png")  # drawing is when data would load
 
 
-def test_no_network_fixture_works(no_network):
+def test_no_network_blocks_other_machines(no_network):
     with pytest.raises(OSError, match="offline"):
         socket.create_connection(("example.com", 80))
+    with pytest.raises(OSError, match="offline"):
+        socket.create_connection(("93.184.216.34", 80))
+
+
+def test_no_network_allows_local_channels(no_network):
+    """Libraries use these internally; they are not the internet."""
+    a, b = socket.socketpair()  # what asyncio's event loop creates
+    a.close()
+    b.close()
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen()
+    client = socket.create_connection(server.getsockname())
+    client.close()
+    server.close()
