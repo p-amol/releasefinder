@@ -36,8 +36,11 @@ so pytest comes from conda: call it as `python -m pytest`. CI
   never in degrees.
 - `solver.py`: fits measured slant ranges directly (Levenberg-Marquardt,
   written without SciPy so it ports line by line to Kotlin). Keep it that way.
-- `triangulation.py`: the original prototype solver, still used by the app
-  until the app is switched to `solver.py`.
+- `triangulation.py`: the original prototype solver, no longer used by the
+  app; kept for reference and still tested.
+- `app.py` and `plot.py`: the Streamlit app, its map and 3-D view. Both must
+  work offline (no downloads at run time); `tests/conftest.py::no_network`
+  checks this.
 - Test new maths against synthetic surveys with known truth (see
   `tests/test_solver.py::survey`), not only against regression values.
 
