@@ -54,7 +54,7 @@ link to the source, so your edits take effect without reinstalling.
 `python/.venv` is a **virtual environment**: a private set of installed
 packages for this project. Yours was created with `--system-site-packages`
 from the `work` conda environment, so it reuses the packages already there
-(numpy, cartopy, pytest…) and only adds this project. That is why the commands
+(numpy, matplotlib, pytest…) and only adds this project. That is why the commands
 are `.venv/bin/python -m pytest`: pytest comes from conda, and `python -m`
 makes sure it runs with this environment's Python.
 
@@ -150,6 +150,7 @@ main ← #1 slant-range solver
                         ← #5 sound speed
                              ← #6 this guide
                                   ← #8 shared test cases
+                                       ← #9 offline map, app on the new solver
 ```
 
 Each PR's *base* is the previous PR's branch, so each shows only its own new

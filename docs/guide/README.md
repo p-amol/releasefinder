@@ -39,11 +39,13 @@ flowchart LR
     S --> F[Fix<br/>position, residuals,<br/>covariance]
     F --> E[error ellipse]
     F --> W[geometry_warnings]
-    P[triangulation.py<br/>old prototype] -.still used by.-> APP[app.py<br/>Streamlit]
+    S --> APP[app.py<br/>Streamlit, offline]
+    P[triangulation.py<br/>old prototype, kept for reference]
 ```
 
-The app still uses the old prototype (`triangulation.py`). Switching it to the
-new solver is part of roadmap step 2 (see [`docs/roadmap.md`](../roadmap.md)).
+The app uses the new solver. The old prototype (`triangulation.py`) is kept
+for reference and still tested (chapter 3). The plan is in
+[`docs/roadmap.md`](../roadmap.md).
 
 ## Keeping this guide true
 
@@ -55,5 +57,5 @@ changes, run it again from `python/`:
 .venv/bin/python ../docs/guide/figures/make_figures.py
 ```
 
-The guide describes the code as of the shared-test-cases pull request (#8). If the
+The guide describes the code as of the offline-map pull request (#9). If the
 code and this guide ever disagree, the code is right and the guide needs fixing.
