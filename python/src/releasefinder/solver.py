@@ -19,8 +19,8 @@ measurement errors at their true size. The conversion magnifies errors for
 ranges taken nearly overhead and fails outright when noise makes a slant range
 slightly shorter than the depth.
 
-The unknowns are the release's east and north position; its depth below the
-sea surface is given.
+The unknowns are the release's east and north position. Its depth below the
+transducer is given, or, with four or more ranges, can be solved for too.
 
 The method
 ----------
@@ -43,6 +43,8 @@ import numpy as np
 from releasefinder.geodesy import WGS84_A, LocalFrame
 
 MIN_STATIONS = 3
+# Fitting depth too needs a range more than there are unknowns, as a check.
+MIN_STATIONS_FIT_DEPTH = 4
 
 
 @dataclass(frozen=True)
@@ -70,8 +72,9 @@ class Fix:
     residuals_m: np.ndarray  # measured minus predicted slant range, per station
     iterations: int
     converged: bool
-    # Covariance of (east, north) in m^2 per m^2 of range variance: multiply
-    # by sigma**2 for ranges with random errors of sigma metres.
+    # Covariance of (east, north), or (east, north, depth) if depth was
+    # fitted, in m^2 per m^2 of range variance: multiply by sigma**2 for
+    # ranges with random errors of sigma metres.
     covariance: np.ndarray
     # Direction from the release to each station, clockwise from north.
     station_bearings_deg: tuple[float, ...]
@@ -83,6 +86,20 @@ class Fix:
     def rms_m(self) -> float:
         """Root-mean-square misfit between measured and predicted ranges."""
         return float(np.sqrt(np.mean(self.residuals_m**2)))
+
+    @property
+    def depth_fitted(self) -> bool:
+        """Whether depth was solved for (``locate(..., fit_depth=True)``)."""
+        return len(self.covariance) == 3
+
+    def depth_sigma_m(self, range_sigma_m: float) -> float:
+        """
+        Standard deviation of the fitted depth for ranges with random errors
+        of ``range_sigma_m`` (multiply by 1.96 for a 95% interval).
+        """
+        if not self.depth_fitted:
+            raise ValueError("depth was given, not fitted")
+        return range_sigma_m * math.sqrt(self.covariance[2, 2])
 
     def error_ellipse(
         self, range_sigma_m: float, confidence: float = 0.95
@@ -99,14 +116,17 @@ class Fix:
         k = sqrt(-2 ln(1 - confidence)): 2.45 for 95%.
 
         Only random range errors are covered: a wrong depth or sound speed
-        shifts the position by an amount the ellipse does not include.
+        shifts the position by an amount the ellipse does not include. (A
+        fitted depth's uncertainty is included: the east/north block of the
+        covariance is their uncertainty whatever the depth turns out to be.)
         """
         if not 0 < confidence < 1:
             raise ValueError("confidence must be between 0 and 1")
         k = math.sqrt(-2 * math.log(1 - confidence))
-        if not np.all(np.isfinite(self.covariance)):
+        horizontal = self.covariance[:2, :2]
+        if not np.all(np.isfinite(horizontal)):
             return ErrorEllipse(math.inf, math.inf, math.nan, confidence)
-        (a, b), (_, c) = self.covariance * range_sigma_m**2
+        (a, b), (_, c) = horizontal * range_sigma_m**2
         major, minor, from_east = _symmetric_2x2_eigen(a, b, c)
         return ErrorEllipse(
             semi_major_m=k * math.sqrt(major),
@@ -131,7 +151,10 @@ def _release_position(east: float, north: float, depth_m: float) -> np.ndarray:
 
 
 def _predicted_ranges(ships: np.ndarray, east: float, north: float, depth_m: float):
-    """Predicted slant ranges and their derivatives with respect to (east, north)."""
+    """
+    Predicted slant ranges and their derivatives with respect to (east,
+    north, depth): an (n, 3) Jacobian.
+    """
     diff = _release_position(east, north, depth_m) - ships  # (n, 3)
     rho = np.linalg.norm(diff, axis=1)
     # Chain rule: d(rho)/d(east) = diff . d(release)/d(east) / rho, where
@@ -141,8 +164,10 @@ def _predicted_ranges(ships: np.ndarray, east: float, north: float, depth_m: flo
     # minimum" disagrees with the true one and it keeps proposing sub-mm
     # steps that never improve the fit.
     up_slope = -np.array([east, north]) / WGS84_A
-    jacobian = (diff[:, :2] + diff[:, 2:3] * up_slope) / rho[:, None]
-    return rho, jacobian
+    horizontal = (diff[:, :2] + diff[:, 2:3] * up_slope) / rho[:, None]
+    # Deeper moves the release down: d(release)/d(depth) = (0, 0, -1).
+    vertical = -diff[:, 2:3] / rho[:, None]
+    return rho, np.hstack([horizontal, vertical])
 
 
 # Stations whose spread across their main axis is less than this fraction of
@@ -230,7 +255,7 @@ def _first_estimates(ships: np.ndarray, ranges: np.ndarray, depth_m: float):
 
 @dataclass(frozen=True)
 class _Solution:
-    p: np.ndarray  # (east, north)
+    p: np.ndarray  # (east, north, depth)
     residuals: np.ndarray
     jacobian: np.ndarray
     cost: float  # sum of squared residuals
@@ -238,11 +263,15 @@ class _Solution:
     converged: bool
 
 
-def _refine(ships, ranges, depth_m, p, max_iterations, tolerance_m) -> _Solution:
-    """Levenberg-Marquardt refinement of (east, north) from the start ``p``."""
+def _refine(ships, ranges, p, n_free, max_iterations, tolerance_m) -> _Solution:
+    """
+    Levenberg-Marquardt refinement from the start ``p`` = (east, north,
+    depth). Only the first ``n_free`` are adjusted: 2 keeps depth fixed.
+    """
 
     def misfit(p):
-        rho, jac = _predicted_ranges(ships, p[0], p[1], depth_m)
+        rho, jac = _predicted_ranges(ships, *p)
+        jac = jac[:, :n_free]
         residuals = ranges - rho
         return residuals, jac, float(residuals @ residuals)
 
@@ -267,9 +296,9 @@ def _refine(ships, ranges, depth_m, p, max_iterations, tolerance_m) -> _Solution
             # inflate the damping for no gain.)
             converged = True
             break
-        trial = misfit(p + step)
+        trial = misfit(p + np.pad(step, (0, 3 - n_free)))
         if trial[2] < cost:  # better: accept, and trust the linearisation more
-            p = p + step
+            p = p + np.pad(step, (0, 3 - n_free))
             residuals, jac, cost = trial
             damping = max(damping / 10, 1e-12)
         else:  # worse: reject, and take a shorter step next time
@@ -283,6 +312,7 @@ def locate(
     slant_ranges_m,
     depth_m: float,
     *,
+    fit_depth: bool = False,
     max_iterations: int = 100,
     tolerance_m: float = 1e-4,
 ) -> Fix:
@@ -298,7 +328,11 @@ def locate(
     Args:
         lats, lons: Ship (transducer) positions in decimal degrees.
         slant_ranges_m: Measured slant range from each position, in metres.
-        depth_m: Depth of the release below the transducer, in metres.
+        depth_m: Depth of the release below the transducer, in metres. With
+            ``fit_depth``, only a starting guess: the water depth will do.
+        fit_depth: Solve for the depth as well (needs at least 4 ranges).
+            How well the ranges determine it depends on the layout: see
+            ``Fix.depth_sigma_m``.
         max_iterations: Give up after this many refinement steps.
         tolerance_m: Stop when a step moves the estimate less than this.
 
@@ -311,8 +345,10 @@ def locate(
     ranges = np.asarray(slant_ranges_m, dtype=float)
     if not len(lats) == len(lons) == len(ranges):
         raise ValueError("lats, lons and slant_ranges_m must have the same length")
-    if len(ranges) < MIN_STATIONS:
-        raise ValueError(f"need at least {MIN_STATIONS} ranges, got {len(ranges)}")
+    needed = MIN_STATIONS_FIT_DEPTH if fit_depth else MIN_STATIONS
+    if len(ranges) < needed:
+        what = " to fit depth" if fit_depth else ""
+        raise ValueError(f"need at least {needed} ranges{what}, got {len(ranges)}")
 
     frame = LocalFrame.centred_on(lats, lons)
     ships = np.array(
@@ -321,14 +357,21 @@ def locate(
 
     best, other = sorted(
         (
-            _refine(ships, ranges, depth_m, start, max_iterations, tolerance_m)
+            _refine(
+                ships,
+                ranges,
+                np.append(start, depth_m),
+                3 if fit_depth else 2,
+                max_iterations,
+                tolerance_m,
+            )
             for start in _first_estimates(ships, ranges, depth_m)
         ),
         key=lambda s: s.cost,
     )
 
     def to_fix(s: _Solution, alternative: Fix | None = None) -> Fix:
-        release = _release_position(s.p[0], s.p[1], depth_m)
+        release = _release_position(*s.p)
         lat, lon, height = frame.to_geographic(*release)
         return Fix(
             lat=lat,
@@ -339,12 +382,13 @@ def locate(
             converged=s.converged,
             covariance=_inverse_spd(s.jacobian.T @ s.jacobian),
             station_bearings_deg=tuple(
-                math.degrees(math.atan2(de, dn)) % 360 for de, dn in ships[:, :2] - s.p
+                math.degrees(math.atan2(de, dn)) % 360
+                for de, dn in ships[:, :2] - s.p[:2]
             ),
             alternative=alternative,
         )
 
-    distinct = np.linalg.norm(best.p - other.p) > SAME_MINIMUM_M
+    distinct = np.linalg.norm(best.p[:2] - other.p[:2]) > SAME_MINIMUM_M
     return to_fix(best, to_fix(other) if distinct else None)
 
 
@@ -418,13 +462,17 @@ ELONGATION_LIMIT = 3.0
 # the chance that noise alone makes the wrong side fit better is about
 # Phi(-sqrt(delta) / 2). That is 1% at delta = 21.6.
 MIRROR_MIN_DELTA = 21.6
+# Warn about a fitted depth whose 95% interval is wider than this fraction of
+# it. An echo-sounder depth is good to about 1-2% (it also assumes a sound
+# speed), so a fitted depth less certain than that adds nothing.
+DEPTH_RELATIVE_LIMIT = 0.02
 
 
 @dataclass(frozen=True)
 class GeometryWarning:
     """A weakness of the survey layout, with a stable code for programs."""
 
-    code: str  # "one_sided", "elongated" or "mirror"
+    code: str  # "mirror", "depth_poor", "elongated" or "one_sided"
     message: str
 
 
@@ -456,6 +504,19 @@ def geometry_warnings(fix: Fix, range_sigma_m: float) -> list[GeometryWarning]:
                     "ship track, fits almost as well: the ranges cannot reliably "
                     "tell which side the release is on. Add a range from well off "
                     "the track.",
+                )
+            )
+
+    if fix.depth_fitted:
+        half_width = 1.96 * fix.depth_sigma_m(range_sigma_m)
+        if half_width > DEPTH_RELATIVE_LIMIT * fix.depth_m:
+            warnings.append(
+                GeometryWarning(
+                    "depth_poor",
+                    f"The ranges determine the depth poorly ({fix.depth_m:.0f} m "
+                    f"\N{PLUS-MINUS SIGN} {half_width:.0f} m at 95%). Use the "
+                    "known depth instead, or add ranges from near overhead and "
+                    "from all round.",
                 )
             )
 
