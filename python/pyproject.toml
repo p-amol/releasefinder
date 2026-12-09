@@ -31,7 +31,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff"]
+# pyproj: an independent WGS84 reference for the geodesy tests (tests only).
+dev = ["pytest", "ruff", "pyproj"]
 
 [project.scripts]
 releasefinder = "releasefinder.__main__:main"
