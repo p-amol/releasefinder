@@ -65,6 +65,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
 - The app's map is drawn offline with Matplotlib alone, in true proportions
   (range circles are round at any latitude), and shows the error ellipse and
   any mirror-image fit.
+- The 3-D view shows the release at its depth below the fix, with the slant
+  range from each ship down to it and each range's circle at the release
+  depth. It is drawn in true proportions in kilometres, in the solver's local
+  frame, instead of in degrees with everything at the surface.
 
 ### Removed
 

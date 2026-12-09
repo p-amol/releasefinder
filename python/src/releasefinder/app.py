@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from releasefinder.geodesy import LocalFrame
-from releasefinder.plot import create_plotly_3d_map, survey_map
+from releasefinder.plot import survey_3d, survey_map
 from releasefinder.solver import geometry_warnings, locate
 
 # Table columns. "Distance (km)" is the measured slant range; the name is kept
@@ -311,17 +311,8 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
                 )
             )
         else:
-            horizontal_km = [
-                math.sqrt(max((r / fix.sound_speed_factor) ** 2 - fix.depth_m**2, 0))
-                / 1000
-                for r in ranges_m
-            ]
             st.plotly_chart(
-                create_plotly_3d_map(
-                    list(zip(lats, lons, strict=True)),
-                    horizontal_km,
-                    [fix.lat, fix.lon],
-                ),
+                survey_3d(lats, lons, ranges_m, fix, anchor=anchor),
                 use_container_width=True,
             )
     except Exception as e:

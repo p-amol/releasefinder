@@ -109,10 +109,57 @@ version.
 
 ## The 3-D view
 
-`create_plotly_3d_map` draws an interactive [Plotly](https://plotly.com/python/)
-figure you can rotate, from the new fix. Plotly runs in the browser and needs
-no internet. Despite the name, everything is still drawn at height 0. That is
-roadmap item 9, due in the next part of step 2.
+`survey_3d(lats, lons, slant_ranges_m, fix, anchor=None)` in `plot.py`
+draws an interactive [Plotly](https://plotly.com/python/) figure that you can
+turn with the mouse. Plotly draws in the browser with its own JavaScript,
+which Streamlit ships with, so it needs no internet.
+
+![The 3-D view of the example survey](figures/app_3d.png)
+
+What it shows:
+
+- **The ships** on a pale sea surface, numbered as in the results table.
+- **The release** (orange) at its depth, straight below the fix, with a
+  dashed line from the surface down to it.
+- **The slant ranges**: a line from each ship down to the release. Hover over
+  one to see the measured range and its misfit.
+- **The range circles at depth.** A measured range S says the release lies
+  on a sphere of radius S round the ship. The release is also at depth d, so
+  it lies on the horizontal plane at depth d. A sphere and a plane meet in a
+  circle of radius √(S² − d²) (Pythagoras again, chapter 1). These circles
+  cross at the release: the 2-D map shows the same circles seen from above.
+- The anchor drop (on the surface) and any mirror-image fit (at depth), if
+  there are any.
+
+### Drawn in the solver's frame
+
+The old view plotted longitude and latitude in degrees and put everything at
+height 0. Degrees are a poor ruler (chapter 2): away from the equator a
+degree of longitude is shorter than a degree of latitude, so the picture was
+stretched, and the circles were sized with a rough 110 km per degree.
+
+`survey_3d` instead uses `LocalFrame(fix.lat, fix.lon)`, the same east /
+north / up frame in metres as the map and the solver, and converts to km
+for the axes. The release is at (0, 0, −depth), exactly where the solver
+put it. `aspectmode="data"` tells Plotly to use the same scale on all three
+axes, so 1 km is 1 km in every direction and the steep angles of the slant
+ranges are true. (The ships' own height, `up`, is a few tenths of a metre
+below zero: the curvature drop from chapter 2.)
+
+### How the tests check a picture
+
+A picture is hard to test by eye, but its numbers are easy. The tests in
+`tests/test_plot.py` take every shared survey and read the drawn
+coordinates back out of the figure:
+
+- the release is at (0, 0) and at minus the fitted depth;
+- each slant line is as long as the distance the solver predicted for that
+  ship, to 1 cm;
+- each circle lies at the release depth, is centred under a ship and has
+  radius √(S² − d²).
+
+Moving the release back to the surface, the old behaviour, makes 14 of them
+fail.
 
 ## The `releasefinder` command: `__main__.py`
 
@@ -242,10 +289,6 @@ These two are not random errors, so the error ellipse does not include them:
 
 The roadmap's "Future ideas" includes reading the GPS from the ship's
 computer at the moment of each ping, which would remove the second problem.
-
-## Still to do (roadmap step 2, second part)
-
-- **Item 9:** the 3-D view should show depth.
 
 ## Try it yourself
 
