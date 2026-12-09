@@ -73,3 +73,53 @@ fall-back during descent, not solver error.
 3. **Android app (Kotlin)** in `android/`: port the solver (no libraries
    needed), offline plot on a latitude/longitude grid, system file picker and
    share for CSV, tests that run the same `testdata/` cases.
+
+## Future ideas (not scheduled)
+
+Ideas noted for later. They are not part of the plan above yet; each needs
+more information before it can be designed.
+
+### Tracking a rising mooring
+
+If a mooring loses buoyancy and comes up slowly, the release is moving: it
+rises and drifts with the current. The app should show which way it is
+drifting, so the ship can be in position when it surfaces.
+
+Notes:
+
+- The solver's model would change from "a fixed point" to "a moving point":
+  a starting position and depth, plus a horizontal drift velocity and a rise
+  rate (for example, east₀, north₀, depth₀, v_east, v_north, v_up). That is
+  the same least-squares method with more unknowns, so it fits the
+  Levenberg–Marquardt solver as it is (with constant velocity; more
+  complicated motion would need more unknowns).
+- Every ping would need its **time** as well as the ship's position, so the
+  input format gains a time column.
+- Six unknowns need well over six ranges, taken from different directions
+  over time: the ship should keep moving around the release.
+- Output: the drift direction and speed with their uncertainties, and an
+  estimate of where and when it reaches the surface (depth 0).
+- To check: whether the release model used can report its own depth or
+  tilt acoustically. If so, that removes unknowns and helps a lot.
+
+### Reading the ship's GPS directly
+
+Instead of typing positions, the app would read the ship's position from the
+ship's own computer system, and stamp each range with the position at the
+moment of the ping (see "Survey guidance" above).
+
+Notes (to be confirmed with the ship's technicians):
+
+- Many ships distribute GPS as **NMEA 0183** text messages (for example
+  `$GPGGA` or `$GPRMC` lines with latitude, longitude and time), either on a
+  serial port (RS-232/RS-422) or broadcast over the ship's network (UDP).
+  Some use NMEA 2000 or a ship-wide data system instead.
+- Questions to ask on board: which interface (serial port, or network
+  address and port), the serial settings if serial, which message types
+  are sent, which GPS antenna it is, and that antenna's offset from the
+  transducer.
+- If the deck unit can also send its ranges to a computer, both could be
+  logged together automatically, with matching times.
+- Desktop first: Python can read serial ports (`pyserial`) and network
+  broadcasts (standard sockets), and parse NMEA (for example `pynmea2`). An
+  Android phone could receive a network broadcast over the ship's Wi-Fi.
