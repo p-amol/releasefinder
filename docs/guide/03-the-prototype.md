@@ -68,8 +68,12 @@ makes a range from overhead slightly *shorter* than the depth, the square root
 fails and the row is rejected, even though a range from overhead is the best
 possible measurement of depth.
 
-The new solver avoids this by predicting S itself and comparing it with the
-measurement: no conversion, no magnification.
+The new solver avoids the conversion by predicting S itself and comparing it
+with the measurement, so a range from overhead never breaks a square root.
+The magnification itself, though, is geometry, not a flaw of one method: a
+range from nearly overhead says little about the horizontal position however
+it is used. The new solver reports this honestly in its error ellipse, and
+the app advises steaming further out (chapter 9, "Survey guidance").
 
 ### 2. Depth is per row
 

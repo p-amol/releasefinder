@@ -177,6 +177,68 @@ def export_table(fix, range_sigma_m, warnings):
     )
 
 
+GOOD_RADIUS = 1.5  # survey radius, as a multiple of the depth, worth steaming to
+
+SURVEY_GUIDANCE = """
+**1. Steam out to at least 1.5 times the depth.** A range error moves the
+position by the slant range divided by the horizontal distance. At 0.4 times the
+depth that is 2.7 times the range error; at 1.5 times the depth, only 1.2 times.
+Going further gains little.
+
+**2. Surround the release.** Take ranges from at least three directions,
+ideally all round. Ranges from one side only leave the position poorly fixed
+across the track, or even mirrored to the other side of it.
+
+**3. Add a range from nearly overhead if the depth is uncertain.** It
+measures the depth almost directly (tick "Fit the depth from the ranges").
+
+**4. Enter the transducer's position, not the GPS antenna's.** On many ships
+the antenna is tens of metres from the transducer. Measure the offset
+(forward and to starboard) and correct for it, or have the ship's system
+report the transducer's position.
+
+**5. Note the position at the moment of each ping.** The sound takes about
+6 s to reach a release at 4500 m and come back. Stop the ship, or log the
+position at the ping time: a position written down a minute later may be
+tens of metres away.
+
+**6. Set the typical range error** in the sidebar to what your deck unit
+achieves, usually a few metres. It sets the size of the error ellipse.
+"""
+
+
+def horizontal_distances_m(fix, lats, lons):
+    """Horizontal distance (m) from the release to each ship position."""
+    frame = LocalFrame(fix.lat, fix.lon)
+    distances = []
+    for lat, lon in zip(lats, lons, strict=True):
+        east, north, _ = frame.to_local(lat, lon)
+        distances.append(math.hypot(east, north))
+    return distances
+
+
+def radius_advice(fix, lats, lons):
+    """
+    A note for next time when the ships were mostly close to the release,
+    or None. Uses the median ship distance, so one deliberate range from
+    overhead does not set it off.
+    """
+    distances = sorted(horizontal_distances_m(fix, lats, lons))
+    n = len(distances)
+    median = (distances[(n - 1) // 2] + distances[n // 2]) / 2
+    ratio = median / fix.depth_m
+    if ratio >= GOOD_RADIUS:
+        return None
+    magnification = math.sqrt(1 + 1 / ratio**2) if ratio > 0 else math.inf
+    good = math.sqrt(1 + 1 / GOOD_RADIUS**2)
+    return (
+        f"The ships were typically {ratio:.1f} times the depth from the release "
+        f"(horizontally), so each range error moved the position about "
+        f"{magnification:.1f} times as far. From {GOOD_RADIUS:g} times the depth or "
+        f"more it would be about {good:.1f} times. See *Survey guidance*."
+    )
+
+
 def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
     """Everything shown after a successful calculation."""
     st.subheader("Results")
@@ -228,6 +290,9 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
     warnings = geometry_warnings(fix, range_sigma_m)
     for w in warnings:
         st.warning(w.message)
+    advice = radius_advice(fix, lats, lons)
+    if advice:
+        st.info(advice)
 
     st.dataframe(results_table(fix, ranges_m), hide_index=True)
 
@@ -286,6 +351,8 @@ def main():
         "Locate an acoustic release on the seafloor from slant ranges measured "
         "at several ship positions. Works offline."
     )
+    with st.expander("Survey guidance: how to take good ranges"):
+        st.markdown(SURVEY_GUIDANCE)
 
     with st.sidebar:
         st.header("Data")
@@ -427,11 +494,7 @@ def main():
         and whether the survey layout is weak (warnings). It needs no
         internet connection.
 
-        ### Tips
-
-        - Take ranges from positions spread all round the drop site.
-        - A range from nearly overhead pins down the depth.
-        - Check the warnings and the error ellipse before trusting a result.
+        Check the warnings and the error ellipse before trusting a result.
         """)
 
 

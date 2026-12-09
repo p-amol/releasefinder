@@ -50,6 +50,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
   `testdata/make_synthetic.py`. The format is described in
   `testdata/README.md`.
 
+- Survey guidance in the app: a "Survey guidance" section (survey radius,
+  surrounding the release, a range from overhead, GPS antenna offset, position
+  at the ping time, range error), and a note after the calculation when the
+  ships were mostly closer than 1.5 × the depth, with how much that
+  magnified the range errors.
+
 ### Changed
 
 - The app uses the new solver: one release depth (optionally fitted)

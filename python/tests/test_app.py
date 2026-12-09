@@ -135,3 +135,50 @@ def test_a_csv_missing_a_column_names_it(monkeypatch):
     kept, _, errors = read(monkeypatch, b"Latitude,Longitude\n0,0\n")
     assert kept is None
     assert "Missing: Distance (km)." in errors[0]
+
+
+def ring_fix(radius_ratios, depth_m=4744.0):
+    """A fix from ships spread evenly round the release, at the given
+    horizontal distances (as multiples of the depth)."""
+    from test_solver import survey
+
+    from releasefinder.solver import locate
+
+    lats, lons, ranges = [], [], []
+    for i, ratio in enumerate(radius_ratios):
+        bearing = 360 * i / len(radius_ratios)
+        lat, lon, rng = survey(
+            0.0, 77.36, depth_m, ratio * depth_m, n=1, bearings_deg=[bearing]
+        )[:3]
+        lats += lat
+        lons += lon
+        ranges += rng
+    return locate(lats, lons, ranges, depth_m), lats, lons
+
+
+def test_a_close_survey_gets_advice_with_its_magnification():
+    from releasefinder.app import radius_advice
+
+    fix, lats, lons = ring_fix([0.4] * 4)
+    advice = radius_advice(fix, lats, lons)
+    assert "typically 0.4 times the depth" in advice
+    assert "about 2.7 times as far" in advice  # sqrt(1 + 1/0.4²) = 2.69
+    assert "about 1.2 times" in advice  # sqrt(1 + 1/1.5²) = 1.20
+
+
+def test_a_wide_survey_gets_no_advice():
+    from releasefinder.app import radius_advice
+
+    assert radius_advice(*ring_fix([1.6] * 4)) is None
+
+
+def test_one_range_from_overhead_does_not_set_off_the_advice():
+    from releasefinder.app import radius_advice
+
+    assert radius_advice(*ring_fix([0.05, 1.6, 1.6, 1.6, 1.6])) is None
+
+
+def test_example_survey_is_advised_to_go_wider():
+    at = run_example()
+    [info] = at.info
+    assert "typically 0.4 times the depth" in info.value
