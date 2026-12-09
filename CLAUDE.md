@@ -21,16 +21,20 @@ weaknesses are in `docs/roadmap.md`.
 Run from `python/`:
 
 ```bash
-.venv/bin/python -m pytest -q -p no:warnings   # tests
+.venv/bin/pytest -q                             # tests
 .venv/bin/ruff check .                          # lint
 .venv/bin/ruff format .                         # format
 .venv/bin/releasefinder                         # run the Streamlit app
 ```
 
-`.venv` is created with `--system-site-packages` from the `work` conda env,
-so pytest comes from conda: call it as `python -m pytest`. CI
-(`.github/workflows/python.yml`) runs lint, format check and tests on Python
-3.10 and 3.13.
+`.venv` is self-contained (no `--system-site-packages`): it holds only what
+`pyproject.toml` asks for, installed with `pip install -e ".[dev]"` as in CI.
+Its interpreter is Python 3.13 from the `work` conda env, but none of that
+env's packages. To rebuild it, see "Development environment" in
+`python/README.md`. A new dependency goes in `pyproject.toml` (tools needed
+only for development or tests in the `dev` extra), never just into `.venv`.
+CI (`.github/workflows/python.yml`) runs lint, format check and tests on
+Python 3.10 and 3.13.
 
 - `geodesy.py`: exact WGS84 local east/north/up frame. Work in metres there,
   never in degrees.

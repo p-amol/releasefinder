@@ -13,6 +13,30 @@ releasefinder              # opens the Streamlit app in your browser
 pytest                     # run the tests
 ```
 
+## Development environment
+
+A virtual environment of its own, holding exactly what `pyproject.toml`
+lists, the same way CI installs it. From this folder, with any Python from
+3.10 to 3.13:
+
+```bash
+python3.13 -m venv .venv                       # a fresh, empty environment
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/python -m pip install -e ".[dev]"    # the package, editable, plus dev tools
+```
+
+Then:
+
+```bash
+.venv/bin/pytest -q        # tests (all should run; none skipped)
+.venv/bin/ruff check .     # lint
+.venv/bin/ruff format .    # format
+.venv/bin/releasefinder    # the app
+```
+
+To start again from scratch, delete `.venv` and repeat. After a change to
+the dependencies in `pyproject.toml`, rerun the last install line.
+
 ## Input
 
 One row per ship position, entered in the app or uploaded as CSV:

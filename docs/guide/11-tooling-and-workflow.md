@@ -52,11 +52,38 @@ link to the source, so your edits take effect without reinstalling.
 ### The virtual environment
 
 `python/.venv` is a **virtual environment**: a private set of installed
-packages for this project. Yours was created with `--system-site-packages`
-from the `work` conda environment, so it reuses the packages already there
-(numpy, matplotlib, pytest…) and only adds this project. That is why the commands
-are `.venv/bin/python -m pytest`: pytest comes from conda, and `python -m`
-makes sure it runs with this environment's Python.
+packages for this project, in a folder of its own. Its `bin/` holds a
+`python` that sees only those packages, and the programs they install
+(`pytest`, `ruff`, `releasefinder`). That is why the commands start with
+`.venv/bin/`: no "activating" needed.
+
+It is built from `pyproject.toml` alone (the commands are in
+`python/README.md`):
+
+- `dependencies`: what the app needs to run (numpy, pandas, Streamlit…);
+- the `dev` extra, `pip install -e ".[dev]"`: tools for development only
+  (pytest, ruff, and pyproj as an independent reference in the geodesy
+  tests).
+
+**Why self-contained.** The first `.venv` borrowed every package of the
+`work` conda environment (`--system-site-packages`). That was quick, but it
+hid two problems:
+
+- The app ran on whatever happened to be in `work`, including pyarrow
+  25.0.0, which crashed it (chapter 10). CI, which installs from
+  `pyproject.toml`, never had that version.
+- pyproj was in `work` but not in `pyproject.toml`, so CI skipped the four
+  geodesy cross-checks that need it (`pytest.importorskip` skips a test when
+  a module is missing) and nobody noticed. In the self-contained environment
+  the skips showed up at once, and pyproj was added to the `dev` extra.
+
+The rule that follows: a package the project needs goes into
+`pyproject.toml`, never only into an environment. Then this computer, CI
+and anyone else get the same set.
+
+The interpreter itself (Python 3.13) is still borrowed from conda: a virtual
+environment always points at an existing Python, and only its packages are
+private.
 
 ## Code quality: ruff
 
