@@ -311,10 +311,8 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
                 )
             )
         else:
-            st.plotly_chart(
-                survey_3d(lats, lons, ranges_m, fix, anchor=anchor),
-                use_container_width=True,
-            )
+            # Fills the page width: the default for charts.
+            st.plotly_chart(survey_3d(lats, lons, ranges_m, fix, anchor=anchor))
     except Exception as e:
         st.error(
             f"The {view.lower()} could not be drawn ({e}). The results are not affected."
@@ -421,8 +419,7 @@ def main():
     st.subheader("Ship positions and ranges")
     edited_df = st.data_editor(
         df,
-        num_rows="dynamic",
-        use_container_width=True,
+        num_rows="dynamic",  # fills the page width by default
         column_config={
             "Latitude": st.column_config.NumberColumn(
                 "Latitude",
