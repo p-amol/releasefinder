@@ -24,7 +24,7 @@ dependencies = [
   "pandas",
   "matplotlib",
   "plotly",
-  "streamlit>=1.68",  # alt= on charts and tables
+  "streamlit>=1.65",  # 1.65 added alt= on charts and tables
   # Streamlit's table format. 25.0.0 crashes the app (a segmentation fault)
   # on the next interaction after a calculation; 25.0.1 fixes it.
   "pyarrow!=25.0.0",

@@ -62,7 +62,7 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ### Changed
 
-- The app needs Streamlit 1.68 or later (for those descriptions), and no
+- The app needs Streamlit 1.65 or later (for those descriptions), and no
   longer uses the deprecated `use_container_width`.
 
 - The app uses the new solver: one release depth (optionally fitted)

@@ -233,7 +233,8 @@ is: "Map: the range circles of 3 ship positions cross at the fix, 0.003617°N
 77.362780°E", rather than "a map". The text is built from the result, so it
 stays true for every survey.
 
-`alt=` needs Streamlit 1.68 or later, which `pyproject.toml` now requires.
+`alt=` arrived in Streamlit 1.65, which `pyproject.toml` now requires as a
+minimum (1.65 still runs on Python 3.10; later releases need 3.11).
 The test `test_every_display_is_described_for_screen_readers` reads the
 descriptions back from the app and checks that none is missing.
 
