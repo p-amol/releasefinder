@@ -35,6 +35,7 @@ Each entry gives the chapter that explains it.
 | **Regression value** | An expected result recorded from the code itself; catches changes, not mistakes | 10 |
 | **Residual** | Measured range minus predicted range | 4 |
 | **RMS misfit** (`rms_m`) | Root-mean-square of the residuals: the typical misfit in metres | 5, 6 |
+| **Shared test case** | A survey in `testdata/` with its expected result, checked by both the Python and the Kotlin tests | 10 |
 | **σ (sigma)** | Standard deviation; here, the typical random error of one range | 6 |
 | **Slant range (S)** | Straight-line distance from transducer to release, as measured | 1 |
 | **Sound-speed factor (k)** | Measured range ÷ true distance; corrects a wrong assumed sound speed | 8 |

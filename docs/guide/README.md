@@ -55,5 +55,5 @@ changes, run it again from `python/`:
 .venv/bin/python ../docs/guide/figures/make_figures.py
 ```
 
-The guide describes the code as of the sound-speed pull request (#5). If the
+The guide describes the code as of the shared-test-cases pull request (#8). If the
 code and this guide ever disagree, the code is right and the guide needs fixing.
