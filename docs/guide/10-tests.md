@@ -2,7 +2,7 @@
 
 **Files:** `python/tests/` (`conftest.py`, `test_geodesy.py`,
 `test_triangulation.py`, `test_solver.py`, `test_shared_cases.py`,
-`test_app.py`) and the shared cases in `testdata/`.
+`test_plot.py`, `test_app.py`) and the shared cases in `testdata/`.
 
 A test is a small program that runs part of the code and checks the result.
 When you change something, the tests tell you within seconds whether you
@@ -14,7 +14,7 @@ evidence that the maths is right.
 From `python/`:
 
 ```bash
-.venv/bin/python -m pytest -q -p no:warnings                       # all 125 tests
+.venv/bin/python -m pytest -q -p no:warnings                       # all the tests
 .venv/bin/python -m pytest -q tests/test_geodesy.py                # one file
 .venv/bin/python -m pytest -q tests/test_solver.py -k ellipse      # names containing "ellipse"
 ```
@@ -125,6 +125,37 @@ Streamlit's `AppTest`: it "clicks" the Calculate button and checks that the
 displayed position is the expected one and that no error appeared. This kind
 of quick end-to-end check is called a *smoke test*.
 
+The app's own helpers are tested directly, as plain functions, because that
+is quicker and more precise than clicking through the app: `check_rows`
+(rows that cannot be used) and `radius_advice` (the survey-radius note), see
+chapter 9. `test_plot.py` draws the map and the 3-D view for every shared
+case, and reads the 3-D coordinates back out of the figure.
+
+## Testing that nothing goes online
+
+The app must work at sea, with no internet. "It worked on my computer" proves
+little, because a library may have downloaded and saved its data there long
+ago. So the map and app tests take the `no_network` fixture from
+`conftest.py`, which makes any attempt to reach another computer fail.
+
+It uses pytest's `monkeypatch`: for the length of one test, it swaps a
+function inside a library for one of ours, and puts the original back
+afterwards. Almost every network connection in Python goes through one of three
+functions in the standard `socket` module, so those are the ones replaced:
+
+- `socket.getaddrinfo`, which looks up a name such as a map-data server
+  and returns its address: refused for any name but `localhost`;
+- `socket.socket.connect` and `connect_ex`, which open a connection to an
+  address: refused unless the address is this computer (a *loopback*
+  address such as 127.0.0.1).
+
+Connections inside the computer are still allowed, and that matters:
+Streamlit's test runner talks to itself over a local socket pair. The first
+version of the fixture blocked *all* sockets, passed on this computer and
+failed on GitHub's, whose newer Streamlit needs that local pair. Two tests
+now check the fixture itself: that it blocks another computer, and that it
+lets local channels through.
+
 ## The same cases for Kotlin
 
 The Android app (roadmap step 3) will have its own Kotlin tests that load the
@@ -158,7 +189,8 @@ differ. The test accepts them in either order. The file format is described in
 
 ## Try it yourself
 
-1. Run all the tests and see 125 dots.
+1. Run all the tests and see a row of dots, one per test (167 at the end of
+   step 2).
 2. Break something on purpose. In `solver.py`, change the 95% factor in
    `error_ellipse` by editing `k = math.sqrt(-2 * math.log(1 - confidence))` to
    `k = 1.96`. Run `pytest -q tests/test_solver.py -k ellipse`. Three tests

@@ -4,6 +4,17 @@ Findings from a review of the prototype method (December 2026), and the plan
 that follows from them. The example survey (`testdata/example_equator.json`)
 is used for the numbers.
 
+## Status (2026-12-09)
+
+- **Step 1, the new solver: done** (pull requests #1–#5, shared test cases
+  #8).
+- **Step 2, the app: done** (#9–#12). Every weakness listed below is fixed;
+  each says where.
+- **Step 3, the Android app: next.**
+
+The weaknesses are kept below as they were found, as the record of why the
+code is the way it is.
+
 ## What the prototype gets right
 
 On the example survey the ship surrounds the release, so the problem is well
@@ -27,29 +38,43 @@ fall-back during descent, not solver error.
    nearly overhead are converted with `sqrt(slant² − depth²)`, which magnifies
    errors and fails outright when noise makes a slant range slightly shorter
    than the depth, rejecting the measurement that best constrains depth.
+   **Done (#1):** `solver.locate()` fits the slant ranges themselves.
 2. **Depth is per row, but belongs to the release.** It should be one value
    (water depth − release height above seabed − transducer depth), or solved
    for when there are 4 or more ranges.
+   **Done:** #1 (one depth), #4 (`fit_depth=True`).
 3. **Weak geometry is not detected.** With stations roughly in a line or all
    on one side there are two mirror-image solutions; starting from the
    nearest station can settle on the wrong one.
+   **Done (#3):** the solver tries both sides of the track and reports the mirror
+   image; `geometry_warnings()` flags one-sided and mirror-prone surveys.
 4. **No quality measure.** MSE in km² is hard to read, and three ranges with
    two unknowns leave little redundancy. Needed: RMS misfit in metres, an
    error ellipse, and geometry warnings.
+   **Done:** #1 (RMS misfit in metres), #2 (error ellipse), #3 (geometry
+   warnings).
 5. **Optimises in latitude/longitude degrees.** Breaks across ±180°
    longitude; unnecessary at a few-km scale.
+   **Done (#1):** the solver works in metres in an exact local frame
+   (`geodesy.py`), and is tested across ±180°.
 6. **No sound-speed correction.** Deck units convert travel time with a
    nominal speed (usually 1500 m/s). With 4 or more ranges a scale factor can
    be fitted.
+   **Done:** #5 (`fit_sound_speed=True`).
 
 ### App
 
 7. Range circles on the maps use km/110 for both axes; a degree of longitude
    shrinks with latitude, so circles are too narrow east–west away from the
    equator (about 30% at 45°).
+   **Done (#9):** the map is drawn in metres, so circles are round.
 8. Bathymetry download failures happen at draw time, outside the `try`.
+   **Done (#9):** bathymetry is gone, and a map that fails to draw no longer
+   hides the results.
 9. The "3D" view draws everything at z = 0.
+   **Done (#12):** the release is drawn at its depth, in true proportions.
 10. Invalid CSV rows are dropped without telling the user.
+    **Done (#10):** each skipped row is listed with its line and the reason.
 11. **Maps need the internet.** Cartopy downloads Natural Earth map data the
     first time it draws (ocean outline about 7 MB, bathymetry layers about
     21 MB). On a computer that has not drawn a map before, the standard map
@@ -57,12 +82,17 @@ fall-back during descent, not solver error.
     calculation" and loses the map and the CSV download. (Checked on
     2026-12-09 by drawing with an empty map-data folder and no network. The
     3-D Plotly view works offline.)
+    **Done (#9):** Cartopy is removed; the map is drawn with Matplotlib alone and
+    the tests check that nothing reaches the network.
 
 ### Survey guidance to surface in the app
 
 - Survey radius of more than 1.5 × water depth (the example is about 0.4 ×).
 - GPS antenna to transducer offset (tens of metres on many ships).
 - Ship position should be taken at the moment of each ping.
+
+**Done (#11):** a "Survey guidance" section in the app, and a note after the
+calculation when the ships were mostly closer than 1.5 × the depth.
 
 ## Plan
 
@@ -71,7 +101,7 @@ internet. Nothing may download data while the app runs: anything it needs
 (map data included) is installed with it, or the feature degrades gracefully
 without it. Installing the app before sailing may use the internet.
 
-1. **New solver (Python)**
+1. **New solver (Python)**: done.
    - Local east/north coordinates in metres around the station centroid.
    - Fit slant ranges directly: predicted range `sqrt(dx² + dy² + depth²)`.
    - Unknowns: east and north; also depth and a sound-speed factor when there
@@ -81,8 +111,8 @@ without it. Installing the app before sailing may use the internet.
    - Report RMS misfit (m), error ellipse, geometry and mirror warnings.
    - Validate against the shared `testdata/` cases, adding synthetic cases
      with known truth.
-2. **App fixes:** items 7–11 above, and survey guidance in the app.
-3. **Android app (Kotlin)** in `android/`: port the solver (no libraries
+2. **App fixes:** items 7–11 above, and survey guidance in the app: done.
+3. **Android app (Kotlin)** in `android/` (next): port the solver (no libraries
    needed), offline plot on a latitude/longitude grid, system file picker and
    share for CSV, tests that run the same `testdata/` cases.
 

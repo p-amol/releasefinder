@@ -57,5 +57,5 @@ changes, run it again from `python/`:
 .venv/bin/python ../docs/guide/figures/make_figures.py
 ```
 
-The guide describes the code as of the offline-map pull request (#9). If the
+The guide describes the code at the end of roadmap step 2 (pull request #13). If the
 code and this guide ever disagree, the code is right and the guide needs fixing.
