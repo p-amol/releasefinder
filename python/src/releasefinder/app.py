@@ -1,162 +1,299 @@
-# app.py
 """
-Streamlit app for ocean sensor triangulation.
+Streamlit app: locate an acoustic release from ship slant ranges.
+
+Streamlit runs this whole script from top to bottom on every interaction;
+each widget call draws the widget and returns its current value. See
+docs/guide/09-the-app.md.
 """
+
+import math
 
 import pandas as pd
 import streamlit as st
 
-from releasefinder.plot import create_plotly_3d_map, plot_cartopy_map
-from releasefinder.triangulation import (
-    find_optimal_location,
-    great_circle_distance,
-    horizontal_distances,
-    mean_squared_error,
-)
+from releasefinder.geodesy import LocalFrame
+from releasefinder.plot import create_plotly_3d_map, survey_map
+from releasefinder.solver import geometry_warnings, locate
+
+# Table columns. "Distance (km)" is the measured slant range; the name is kept
+# so that CSV files written for the earlier version still load.
+COLUMNS = ["Latitude", "Longitude", "Distance (km)"]
+OLD_DEPTH_COLUMN = "Depth (km)"  # per-row depth, from the earlier version
+EXAMPLE_DEPTH_M = 4744.0
 
 
 def validate_input_data(df):
     """
-    Validate input dataframe columns and data.
+    Check the columns of an uploaded table and keep the complete, valid rows.
 
     Args:
-        df (pd.DataFrame): Input dataframe to validate
+        df (pd.DataFrame): The uploaded table.
 
     Returns:
-        pd.DataFrame: Cleaned dataframe with only valid rows
+        pd.DataFrame with only the valid rows, or None if columns are missing.
     """
-    required_cols = ["Latitude", "Longitude", "Distance (km)", "Depth (km)"]
-
-    # Check if all required columns exist
-    if not all(col in df.columns for col in required_cols):
-        st.error(f"CSV file must contain columns: {', '.join(required_cols)}")
+    missing = [c for c in COLUMNS if c not in df.columns]
+    if missing:
+        st.error(f"The CSV file must contain the columns: {', '.join(COLUMNS)}")
         return None
-
-    # Remove rows with NaN values
-    cleaned_df = df.dropna(subset=required_cols)
-
-    # Validate column ranges
-    cleaned_df = cleaned_df[
-        (cleaned_df["Latitude"].between(-90, 90))
-        & (cleaned_df["Longitude"].between(-180, 180))
-        & (cleaned_df["Distance (km)"] >= 0)
-        & (cleaned_df["Depth (km)"] >= 0)
+    cleaned = df.dropna(subset=COLUMNS)
+    return cleaned[
+        cleaned["Latitude"].between(-90, 90)
+        & cleaned["Longitude"].between(-180, 180)
+        & (cleaned["Distance (km)"] > 0)
     ]
 
-    return cleaned_df
+
+def depth_from_old_column(df):
+    """
+    The release depth (m) from an earlier-version table's per-row depth
+    column (its median), or None if there is no such column.
+    """
+    if OLD_DEPTH_COLUMN not in df.columns:
+        return None
+    depths = df[OLD_DEPTH_COLUMN].dropna()
+    depths = depths[depths > 0]
+    return float(depths.median()) * 1000 if len(depths) else None
 
 
 def load_example_data():
-    """
-    Load example sensor triangulation data.
-
-    Returns:
-        pd.DataFrame: DataFrame with example locations and distances
-    """
-    example_locations = [
-        (-0.008671, 77.375983, 4.744),
-        (-0.011590, 77.350592, 4.744),
-        (0.020340, 77.362718, 4.744),
-    ]
-    example_distances = [5.139, 5.202, 5.075]
-
+    """The three-range example survey (testdata/example_equator.json)."""
     return pd.DataFrame(
         {
-            "Latitude": [loc[0] for loc in example_locations],
-            "Longitude": [loc[1] for loc in example_locations],
-            "Distance (km)": example_distances,
-            "Depth (km)": [loc[2] for loc in example_locations],
+            "Latitude": [-0.008671, -0.011590, 0.020340],
+            "Longitude": [77.375983, 77.350592, 77.362718],
+            "Distance (km)": [5.139, 5.202, 5.075],
         }
     )
 
 
+def format_lat(lat):
+    return f"{abs(lat):.6f}°{'N' if lat >= 0 else 'S'}"
+
+
+def format_lon(lon):
+    return f"{abs(lon):.6f}°{'E' if lon >= 0 else 'W'}"
+
+
+def results_table(fix, ranges_m):
+    """Per-ship measured and predicted ranges, and the misfit in metres."""
+    return pd.DataFrame(
+        {
+            "Ship": [f"{i + 1}" for i in range(len(ranges_m))],
+            "Measured range (km)": [r / 1000 for r in ranges_m],
+            "Predicted range (km)": [
+                (r - res) / 1000
+                for r, res in zip(ranges_m, fix.residuals_m, strict=True)
+            ],
+            "Misfit (m)": [round(float(res), 1) for res in fix.residuals_m],
+        }
+    )
+
+
+def export_table(fix, range_sigma_m, warnings):
+    ellipse = fix.error_ellipse(range_sigma_m)
+    return pd.DataFrame(
+        {
+            "Latitude": [fix.lat],
+            "Longitude": [fix.lon],
+            "Depth (m)": [fix.depth_m],
+            "Depth fitted": [fix.depth_fitted],
+            "Sound-speed factor": [fix.sound_speed_factor],
+            "RMS misfit (m)": [fix.rms_m],
+            "Range error assumed (m)": [range_sigma_m],
+            "95% ellipse semi-major (m)": [ellipse.semi_major_m],
+            "95% ellipse semi-minor (m)": [ellipse.semi_minor_m],
+            "95% ellipse azimuth (deg)": [ellipse.azimuth_deg],
+            "Warnings": ["; ".join(w.code for w in warnings)],
+        }
+    )
+
+
+def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
+    """Everything shown after a successful calculation."""
+    st.subheader("Results")
+    cols = st.columns(4)
+    cols[0].metric("Estimated Latitude", format_lat(fix.lat))
+    cols[1].metric("Estimated Longitude", format_lon(fix.lon))
+    cols[2].metric(
+        "Depth (fitted)" if fix.depth_fitted else "Depth (given)",
+        f"{fix.depth_m:.0f} m",
+    )
+    cols[3].metric(
+        "RMS misfit",
+        f"{fix.rms_m:.1f} m",
+        help="Typical difference between measured and predicted ranges.",
+    )
+    if anchor is not None:
+        east, north, _ = LocalFrame(*anchor).to_local(fix.lat, fix.lon)
+        st.metric("Distance from anchor drop", f"{math.hypot(east, north):.0f} m")
+
+    if fix.depth_fitted:
+        st.write(
+            f"Fitted depth: {fix.depth_m:.0f} m ± "
+            f"{1.96 * fix.depth_sigma_m(range_sigma_m):.0f} m (95%)."
+        )
+    if fix.sound_speed_fitted:
+        k = fix.sound_speed_factor
+        st.write(
+            f"Sound-speed factor k = {k:.4f} ± "
+            f"{1.96 * fix.sound_speed_sigma(range_sigma_m):.4f} (95%): measured "
+            f"ranges are {abs(k - 1) * 100:.2f}% {'long' if k > 1 else 'short'}. "
+            f"If the deck unit assumed 1500 m/s, the mean sound speed was about "
+            f"{1500 / k:.0f} m/s."
+        )
+
+    ellipse = fix.error_ellipse(range_sigma_m)
+    if math.isfinite(ellipse.semi_major_m):
+        st.write(
+            f"**95% error ellipse** (for {range_sigma_m:g} m range errors): "
+            f"{2 * ellipse.semi_major_m:.0f} m by {2 * ellipse.semi_minor_m:.0f} m, "
+            f"long axis towards {ellipse.azimuth_deg:.0f}°."
+        )
+    else:
+        st.error("The ranges do not determine the position in every direction.")
+    if not fix.converged:
+        st.warning(
+            "The solver stopped before settling on a position; treat the result "
+            "with caution."
+        )
+    warnings = geometry_warnings(fix, range_sigma_m)
+    for w in warnings:
+        st.warning(w.message)
+
+    st.dataframe(results_table(fix, ranges_m), hide_index=True)
+
+    # A map that fails to draw must not take the results or the export with it.
+    st.subheader("Map" if view == "Map" else "3D view")
+    try:
+        if view == "Map":
+            st.pyplot(
+                survey_map(
+                    lats,
+                    lons,
+                    ranges_m,
+                    fix,
+                    anchor=anchor,
+                    range_sigma_m=range_sigma_m,
+                )
+            )
+        else:
+            horizontal_km = [
+                math.sqrt(max((r / fix.sound_speed_factor) ** 2 - fix.depth_m**2, 0))
+                / 1000
+                for r in ranges_m
+            ]
+            st.plotly_chart(
+                create_plotly_3d_map(
+                    list(zip(lats, lons, strict=True)),
+                    horizontal_km,
+                    [fix.lat, fix.lon],
+                ),
+                use_container_width=True,
+            )
+    except Exception as e:
+        st.error(
+            f"The {view.lower()} could not be drawn ({e}). The results are not affected."
+        )
+
+    st.subheader("Export")
+    st.download_button(
+        label="Download results as CSV",
+        data=export_table(fix, range_sigma_m, warnings).to_csv(index=False),
+        file_name="release_position.csv",
+        mime="text/csv",
+    )
+
+
 def main():
-    """Main Streamlit application"""
+    """The Streamlit page."""
     st.set_page_config(
-        page_title="Ocean Sensor Triangulation Tool",
+        page_title="Release finder",
         page_icon="🌊",
         layout="wide",
         initial_sidebar_state="expanded",
     )
+    st.title("Release finder")
+    st.markdown(
+        "Locate an acoustic release on the seafloor from slant ranges measured "
+        "at several ship positions. Works offline."
+    )
 
-    st.title("Ocean Sensor Triangulation Tool")
-    st.markdown("""
-    This application helps locate an acoustic release/a sensor dropped in the ocean using triangulation
-    from multiple known locations and their measured distances to the sensor.
-    """)
-
-    # Sidebar for controls and inputs
     with st.sidebar:
-        st.header("Data Input")
+        st.header("Data")
+        use_example = st.checkbox("Use example data", value=True)
+        df = (
+            load_example_data()
+            if use_example
+            else pd.DataFrame({c: [None] for c in COLUMNS})
+        )
+        source = "example" if use_example else "empty"
+        default_depth = EXAMPLE_DEPTH_M if use_example else 4000.0
 
-        # Option to use example data
-        use_example = st.checkbox("Use Example Data", value=True)
-
-        if use_example:
-            df = load_example_data()
-        else:
-            # Create empty dataframe for manual input
-            df = pd.DataFrame(
-                {
-                    "Latitude": [None],
-                    "Longitude": [None],
-                    "Distance (km)": [None],
-                    "Depth (km)": [None],
-                }
-            )
-
-        # File uploader for CSV data
-        st.subheader("Upload Data (Optional)")
         uploaded_file = st.file_uploader("Upload CSV file", type=["csv"])
-
         if uploaded_file is not None:
             try:
-                uploaded_df = pd.read_csv(uploaded_file)
-                validated_df = validate_input_data(uploaded_df)
-
-                if validated_df is not None and not validated_df.empty:
-                    df = validated_df
-                elif use_example:
-                    df = load_example_data()
+                uploaded = pd.read_csv(uploaded_file)
+                validated = validate_input_data(uploaded)
+                if validated is not None and not validated.empty:
+                    df = validated[COLUMNS]
+                    source = f"{uploaded_file.name}-{uploaded_file.size}"
+                    old_depth = depth_from_old_column(validated)
+                    if old_depth is not None:
+                        default_depth = old_depth
+                        st.info(
+                            f"Release depth set to {old_depth:.0f} m from the "
+                            f"file's '{OLD_DEPTH_COLUMN}' column."
+                        )
             except Exception as e:
                 st.error(f"Error loading CSV file: {e!s}")
 
-        # Enter anchor-cut position
-        anchor_checkbox = st.checkbox("Anchor-cut position")
-        anchor_position = None
-
-        if anchor_checkbox:
-            anchor_lat = st.number_input(
-                "Insert Latitude",
-                min_value=-90.0,
-                max_value=90.0,
-                step=1e-7,
-                format="%.6f",
-                placeholder=None,
-            )
-            anchor_lon = st.number_input(
-                "Insert Longitude",
-                min_value=-180.0,
-                max_value=180.0,
-                step=1e-7,
-                format="%.6f",
-                placeholder=None,
-            )
-            anchor_position = [anchor_lat, anchor_lon]
-        # Visualization options
-        st.header("Visualization Options")
-        map_type = st.radio("Select Map Type", ["Standard Map", "3D Visualization"])
-        show_bathymetry = st.checkbox(
-            "Show Ocean Bathymetry (Standard Map only)", value=False
+        st.header("Release depth")
+        depth_m = st.number_input(
+            "Depth of the release below the transducer (m)",
+            min_value=1.0,
+            value=default_depth,
+            step=1.0,
+            format="%.0f",
+            key=f"depth-{source}",  # a new file resets the default
+            help="Water depth minus the release's height above the seabed minus "
+            "the transducer's depth below the surface.",
+        )
+        fit_depth = st.checkbox(
+            "Fit the depth from the ranges",
+            help="Needs at least 4 ranges. The depth above is then only a "
+            "starting guess.",
         )
 
-        # Calculate button
-        calculate_pressed = st.button("Calculate Sensor Position", type="primary")
+        st.header("Options")
+        range_sigma_m = st.number_input(
+            "Typical range error (m)",
+            min_value=0.1,
+            value=5.0,
+            step=0.5,
+            help="The random error of one slant range. Sets the size of the "
+            "error ellipse and the geometry warnings.",
+        )
+        fit_sound_speed = st.checkbox(
+            "Fit a sound-speed factor",
+            help="For a deck unit whose assumed sound speed is off. Needs at "
+            "least 4 ranges (5 when the depth is fitted too).",
+        )
 
-    # Data editor
-    st.subheader("Location and Distance Data")
-    st.markdown("Enter or edit the coordinates and distances below:")
+        anchor = None
+        if st.checkbox("Anchor-drop position"):
+            anchor_lat = st.number_input(
+                "Latitude", min_value=-90.0, max_value=90.0, step=1e-6, format="%.6f"
+            )
+            anchor_lon = st.number_input(
+                "Longitude", min_value=-180.0, max_value=180.0, step=1e-6, format="%.6f"
+            )
+            anchor = (anchor_lat, anchor_lon)
 
+        view = st.radio("View", ["Map", "3D view"])
+        calculate_pressed = st.button("Calculate position", type="primary")
+
+    st.subheader("Ship positions and ranges")
     edited_df = st.data_editor(
         df,
         num_rows="dynamic",
@@ -167,179 +304,67 @@ def main():
                 min_value=-90.0,
                 max_value=90.0,
                 format="%.6f",
-                help="Latitude in decimal degrees (-90 to 90)",
+                help="Ship (transducer) latitude in decimal degrees",
             ),
             "Longitude": st.column_config.NumberColumn(
                 "Longitude",
                 min_value=-180.0,
                 max_value=180.0,
                 format="%.6f",
-                help="Longitude in decimal degrees (-180 to 180)",
+                help="Ship (transducer) longitude in decimal degrees",
             ),
             "Distance (km)": st.column_config.NumberColumn(
-                "Distance (km)",
+                "Slant range (km)",
                 min_value=0.0,
                 format="%.3f",
-                help="Measured slant range from this location to the sensor in kilometers",
-            ),
-            "Depth (km)": st.column_config.NumberColumn(
-                "Depth (km)",
-                min_value=0.0,
-                format="%.3f",
-                help="Distance between transducer and ocean bottom/Water column depth (Optional)",
+                help="Measured slant range from the transducer to the release",
             ),
         },
     )
 
-    # Prepare data for calculation
-    # Depth is optional: a blank depth means the range is already horizontal
-    calculation_df = edited_df.fillna({"Depth (km)": 0.0}).dropna()
+    rows = edited_df.dropna(subset=COLUMNS)
+    needed = max(3, 2 + fit_depth + fit_sound_speed + 1)
+    if len(rows) < needed:
+        st.warning(f"At least {needed} complete rows are needed with these options.")
+    elif calculate_pressed:
+        lats = list(rows["Latitude"])
+        lons = list(rows["Longitude"])
+        ranges_m = [r * 1000 for r in rows["Distance (km)"]]
+        try:
+            fix = locate(
+                lats,
+                lons,
+                ranges_m,
+                depth_m=depth_m,
+                fit_depth=fit_depth,
+                fit_sound_speed=fit_sound_speed,
+            )
+        except Exception as e:
+            st.error(f"Error in calculation: {e!s}")
+        else:
+            show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view)
 
-    # Check if we have at least 3 valid points
-    if len(calculation_df) < 3:
-        st.warning(
-            "You need at least 3 valid locations with distances for accurate triangulation."
-        )
-
-    # Perform calculation when button is pressed or automatically if data is valid
-    if calculate_pressed and len(calculation_df) >= 3:
-        with st.spinner("Calculating optimal sensor position..."):
-            try:
-                # Prepare data for calculation
-                locations = list(
-                    zip(
-                        calculation_df["Latitude"],
-                        calculation_df["Longitude"],
-                        strict=False,
-                    )
-                )
-                slant_ranges = list(calculation_df["Distance (km)"])
-                # Slant range -> horizontal distance using the water depth
-                distances = horizontal_distances(
-                    slant_ranges, list(calculation_df["Depth (km)"])
-                )
-
-                # Calculate optimal position
-                result = find_optimal_location(locations, distances)
-
-                # Display results
-                st.subheader("Results")
-                col1, col2 = st.columns(2)
-                with col1:
-                    st.metric("Estimated Latitude", f"{result[0]:.6f}°")
-                with col2:
-                    st.metric("Estimated Longitude", f"{result[1]:.6f}°")
-
-                st.markdown("### Error Analysis")
-                error = mean_squared_error(result, locations, distances)
-                st.metric("Mean Squared Error", f"{error:.6f} km²")
-
-                if anchor_position is not None:
-                    anchor_drop_error = int(
-                        great_circle_distance(
-                            result[0], result[1], anchor_position[0], anchor_position[1]
-                        )
-                        * 1e3
-                    )
-                    st.metric("Anchor Drop Difference", f"{anchor_drop_error} m")
-
-                # Create individual distance errors for each location
-                error_df = pd.DataFrame(
-                    {
-                        "Location": [
-                            f"Location {i + 1}" for i in range(len(locations))
-                        ],
-                        "Slant Range (km)": slant_ranges,
-                        "Horizontal Distance (km)": distances,
-                        "Calculated Distance (km)": [
-                            great_circle_distance(result[0], result[1], lat, lon)
-                            for lat, lon in locations
-                        ],
-                    }
-                )
-
-                error_df["Error (km)"] = (
-                    error_df["Calculated Distance (km)"]
-                    - error_df["Horizontal Distance (km)"]
-                )
-                error_df["Error (%)"] = (
-                    error_df["Error (km)"] / error_df["Horizontal Distance (km)"] * 100
-                ).round(2)
-
-                st.dataframe(error_df)
-
-                # Visualization based on selected type
-                st.subheader("Visualization")
-                if map_type == "Standard Map":
-                    st.markdown("### Standard Map")
-                    fig = plot_cartopy_map(
-                        locations,
-                        distances,
-                        result,
-                        anchor=anchor_position,
-                        show_bathymetry=show_bathymetry,
-                    )
-                    st.pyplot(fig)
-                else:  # 3D Visualization
-                    st.markdown("### 3D Visualization")
-                    fig = create_plotly_3d_map(locations, distances, result)
-                    st.plotly_chart(fig, use_container_width=True)
-
-                # Export options
-                st.subheader("Export Results")
-                result_df = pd.DataFrame(
-                    {
-                        "Type": ["Estimated Sensor Position"],
-                        "Latitude": [result[0]],
-                        "Longitude": [result[1]],
-                        "MSE (km²)": [error],
-                    }
-                )
-
-                csv = result_df.to_csv(index=False)
-                st.download_button(
-                    label="Download Results as CSV",
-                    data=csv,
-                    file_name="sensor_position_results.csv",
-                    mime="text/csv",
-                )
-
-            except Exception as e:
-                st.error(f"Error in calculation: {e!s}")
-                st.error("Please check your input data and try again.")
-
-    # Information section
-    with st.expander("About This Tool"):
+    with st.expander("About this tool"):
         st.markdown("""
-        ### How It Works
+        ### How it works
 
-        This tool uses trilateration and optimization to find the most likely position
-        of a sensor dropped in the ocean. The algorithm:
+        The tool finds the seafloor position whose distances to the ship
+        positions best match the measured slant ranges (least squares). It
+        works in metres in an exact local frame, fits the slant ranges
+        directly, and reports how certain the answer is (the error ellipse)
+        and whether the survey layout is weak (warnings). It needs no
+        internet connection.
 
-        1. Takes multiple known locations and their distances to the sensor
-        2. Uses the Haversine formula to calculate great-circle distances on Earth
-        3. Employs numerical optimization to find the position that minimizes the error
-           between measured and calculated distances
-        4. Visualizes the result using interactive maps and plots
+        ### Tips
 
-        ### Tips for Accurate Results
-
-        - Use at least 3 different measurement locations for reliable triangulation
-        - Ensure distance measurements are as accurate as possible
-        - Distribute measurement locations around the area where the sensor might be
-        - Check the error analysis to verify the quality of the solution
-
-        ### Use Cases
-
-        - Locating underwater sensors, buoys, or equipment
-        - Oceanic research and exploration
-        - Search and rescue operations at sea
-        - Marine geology and underwater archaeology
+        - Take ranges from positions spread all round the drop site.
+        - A range from nearly overhead pins down the depth.
+        - Check the warnings and the error ellipse before trusting a result.
         """)
 
 
 def entry_point():
-    """Entry point for the application"""
+    """Entry point for the application."""
     main()
 
 
