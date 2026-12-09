@@ -6,11 +6,7 @@ Matplotlib alone: no map data is downloaded, so it works offline at sea.
 """
 
 import math
-import warnings
 
-import cartopy.crs as ccrs
-import cartopy.feature as cfeature
-import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 import numpy as np
 import plotly.graph_objects as go
@@ -21,135 +17,6 @@ from releasefinder.geodesy import LocalFrame
 # Validated colour-blind-safe categorical colours, and neutral inks.
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
 TEXT, MUTED = "#191919", "#666666"
-
-
-def plot_cartopy_map(
-    locations, distances, estimated_position, anchor=None, show_bathymetry=False
-):
-    """
-    Create a map visualization using cartopy.
-
-    Args:
-        locations: List of known location coordinates [(lat1, lon1), (lat2, lon2), ...]
-        distances: List of measured distances from each location in km
-        estimated_position: Calculated position [latitude, longitude]
-        show_bathymetry: Boolean to enable ocean bathymetry
-
-    Returns:
-        Matplotlib figure
-    """
-    # Extract coordinates for easier plotting
-    lats = [loc[0] for loc in locations]
-    lons = [loc[1] for loc in locations]
-
-    # Convert distances from km to degrees (approximate)
-    # 1 degree is roughly 110km at the equator
-    dist_degrees = [d / 110 for d in distances]
-
-    # Calculate map boundaries with padding
-    est_lat, est_lon = estimated_position
-    max_dist_degree = max(dist_degrees)
-    padding = 0.05  # Increased padding for better view
-
-    min_lon = min(min(lons), est_lon - max_dist_degree) - padding
-    max_lon = max(max(lons), est_lon + max_dist_degree) + padding
-    min_lat = min(min(lats), est_lat - max_dist_degree) - padding
-    max_lat = max(max(lats), est_lat + max_dist_degree) + padding
-
-    # Create figure
-    fig = plt.figure(figsize=(8, 6))
-    ax = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
-
-    # Add grid and set map extent
-    ax.gridlines(
-        crs=ccrs.PlateCarree(),
-        draw_labels=True,
-        linewidth=1,
-        color="gray",
-        alpha=0.5,
-        linestyle="--",
-    )
-    ax.set_extent([min_lon, max_lon, min_lat, max_lat])
-
-    # Add map features
-    ax.add_feature(cfeature.OCEAN, zorder=0)
-
-    if show_bathymetry:
-        # Add bathymetry if available
-        try:
-            # Using Natural Earth bathymetry
-            ax.add_feature(
-                cfeature.NaturalEarthFeature("physical", "bathymetry_K_200", "10m"),
-                facecolor="lightblue",
-                zorder=0,
-            )
-            ax.add_feature(
-                cfeature.NaturalEarthFeature("physical", "bathymetry_J_1000", "10m"),
-                facecolor="skyblue",
-                zorder=0,
-            )
-            ax.add_feature(
-                cfeature.NaturalEarthFeature("physical", "bathymetry_I_2000", "10m"),
-                facecolor="steelblue",
-                zorder=0,
-            )
-            ax.add_feature(
-                cfeature.NaturalEarthFeature("physical", "bathymetry_H_3000", "10m"),
-                facecolor="royalblue",
-                zorder=0,
-            )
-            ax.add_feature(
-                cfeature.NaturalEarthFeature("physical", "bathymetry_G_4000", "10m"),
-                facecolor="navy",
-                zorder=0,
-            )
-        except Exception:
-            warnings.warn(
-                "Bathymetry data could not be loaded. Showing basic ocean map instead.",
-                stacklevel=2,
-            )
-            ax.stock_img()
-    else:
-        ax.stock_img()
-
-    # Plot circles representing distances
-    for i in range(len(locations)):
-        ax.add_patch(
-            mpatches.Circle(
-                xy=[lons[i], lats[i]],
-                radius=dist_degrees[i],
-                color="red",
-                alpha=0.3,
-                transform=ccrs.PlateCarree(),
-                zorder=30,
-            )
-        )
-
-    # Plot locations and estimated position
-    ax.scatter(lons, lats, s=50, c="darkred", label="Known Locations", zorder=40)
-    ax.scatter(
-        est_lon,
-        est_lat,
-        s=100,
-        marker="X",
-        c="black",
-        label="Estimated Sensor Position",
-        zorder=50,
-    )
-    if anchor is not None:
-        ax.scatter(
-            anchor[1],
-            anchor[0],
-            s=50,
-            marker="^",
-            c="yellow",
-            label="Anchor drop position",
-        )
-
-    ax.legend(loc="upper right")
-    plt.title("Sensor Location Triangulation Results")
-
-    return fig
 
 
 def create_plotly_3d_map(locations, distances, estimated_position):

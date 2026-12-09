@@ -23,7 +23,6 @@ dependencies = [
   "scipy",
   "pandas",
   "matplotlib",
-  "cartopy",
   "plotly",
   "streamlit",
 ]
