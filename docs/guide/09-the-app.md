@@ -34,9 +34,10 @@ at sea.
 1. **Sidebar: data.**
    - "Use example data" loads the three-range example survey
      (`load_example_data`).
-   - An optional CSV upload, checked by `validate_input_data`. It needs the
+   - An optional CSV upload, read by `read_survey_csv`. It needs the
      columns `Latitude`, `Longitude` and `Distance (km)` (the measured slant
-     range), and keeps only complete rows with valid values.
+     range), and keeps only the usable rows (see "Rows that cannot be used"
+     below).
 2. **Sidebar: release depth.** One depth for the release: water depth minus
    the release's height above the seabed minus the transducer's depth. "Fit
    the depth from the ranges" turns it into a starting guess (chapter 8).
@@ -133,10 +134,51 @@ The earlier version had a depth column per row (`Depth (km)`). Such files
 still load: `depth_from_old_column` takes the median of that column as the
 release depth, and the sidebar says so.
 
+## Rows that cannot be used
+
+A survey file typed at sea often has a slip in it: an empty cell, a letter
+O for a zero, a minus sign lost. Quietly leaving such a row out is
+dangerous, because the answer then rests on fewer ranges than the user
+thinks. So the app says what it left out and why.
+
+`check_rows(df)` does the checking and knows nothing about Streamlit, which
+makes it easy to test. For every row it collects all the reasons it cannot
+be used:
+
+| Problem | Example message |
+|---|---|
+| empty cell | `Longitude is empty` |
+| not a number | `Latitude 'north' is not a number` |
+| off the globe | `Latitude 95 is outside -90 to 90` |
+| range not positive | `Distance (km) -1 is not positive` |
+
+It returns the usable rows (with the columns converted to numbers) and a
+list of `(index, reason)` pairs. A completely empty row is not a problem,
+only a blank line, so it is dropped without comment.
+
+The trick for "not a number" is `pd.to_numeric(..., errors="coerce")`: it
+turns anything it cannot read as a number into NaN ("not a number"). A cell
+that was filled in but became NaN must therefore hold text.
+
+The same check runs in two places, and each names rows the way the user
+will look for them:
+
+- **An uploaded file** (`read_survey_csv`): by its **line in the file**,
+  e.g. "Line 5", so it can be found in a text editor or spreadsheet. The
+  header is line 1, so the row with index `i` is on line `i + 2`. For that to
+  hold, the file is read with `skip_blank_lines=False`: pandas would
+  otherwise skip blank lines and every later number would be off.
+- **The table on the page**: by its **row in the table**, "Row 3" (`i + 1`),
+  for a row someone has started but not finished.
+
+`describe_problems` writes the list, at most ten lines and then "… and 5
+more", so a badly broken file does not fill the screen. If no row at all is
+usable, the app reports an error and keeps the data it had, instead of
+pretending the file loaded.
+
 ## Still to do (roadmap step 2, second part)
 
 - **Item 9:** the 3-D view should show depth.
-- **Item 10:** CSV rows that are dropped as invalid should be reported.
 - **Survey guidance** in the app: survey radius, GPS-to-transducer offset,
   and taking the ship's position at the moment of each ping.
 

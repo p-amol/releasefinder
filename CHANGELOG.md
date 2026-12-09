@@ -68,6 +68,11 @@ All notable changes to `releasefinder` are documented in this file. The format i
 ### Fixed
 
 - A map that fails to draw no longer hides the results and the CSV export.
+- CSV rows that cannot be used are no longer dropped silently: the app lists
+  each one by its line in the file with the reason (empty, not a number,
+  outside the globe, range not positive), and says so when no row is usable
+  instead of quietly keeping the example data. Incomplete rows in the table
+  are listed too.
 - `locate()` returned a position thousands of kilometres away when the ship
   positions lay on a straight line. It now finds the release and its mirror
   image across the track, which fit equally well.
