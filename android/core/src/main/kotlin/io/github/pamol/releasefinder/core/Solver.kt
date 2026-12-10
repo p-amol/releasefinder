@@ -2,7 +2,7 @@
  * Locate a release on the seafloor from ship slant ranges. A line-by-line
  * port of python/src/releasefinder/solver.py: see that file, and chapters 4
  * and 5 of the guide, for the method. This file holds the fit itself
- * (locate); the error ellipse and geometry warnings follow separately.
+ * (locate) and its error ellipse; the geometry warnings follow separately.
  *
  * The model: the transducer at s_i measures the slant range S_i to the
  * release at r, predicted as rho_i(r) = |s_i - r|. The solver finds the r
@@ -17,6 +17,7 @@ package io.github.pamol.releasefinder.core
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -79,7 +80,73 @@ class Fix(
     /** Whether the sound-speed factor was solved for. */
     val soundSpeedFitted: Boolean
         get() = "sound_speed" in parameters
+
+    private fun sigma(name: String, rangeSigmaM: Double): Double {
+        require(name in parameters) { "${name.replace('_', ' ')} was given, not fitted" }
+        val i = parameters.indexOf(name)
+        return rangeSigmaM * sqrt(covariance[i][i])
+    }
+
+    /**
+     * Standard deviation of the fitted depth for ranges with random errors
+     * of [rangeSigmaM] (multiply by 1.96 for a 95% interval).
+     */
+    fun depthSigmaM(rangeSigmaM: Double): Double = sigma("depth", rangeSigmaM)
+
+    /**
+     * Standard deviation of the fitted sound-speed factor for ranges with
+     * random errors of [rangeSigmaM] (a fraction: 0.001 is 0.1%).
+     */
+    fun soundSpeedSigma(rangeSigmaM: Double): Double = sigma("sound_speed", rangeSigmaM)
+
+    /**
+     * Error ellipse of the position for ranges with random errors of
+     * [rangeSigmaM] (one standard deviation).
+     *
+     * The position error is approximately Gaussian with covariance
+     * C = sigma² * covariance. Points d with dᵀ C⁻¹ d <= k² form an ellipse
+     * whose semi-axes are k * sqrt(eigenvalues of C). For two dimensions
+     * dᵀ C⁻¹ d follows a chi-squared distribution with two degrees of
+     * freedom, P(<= k²) = 1 - exp(-k² / 2), so k = sqrt(-2 ln(1 - confidence)):
+     * 2.45 for 95%.
+     *
+     * Only random range errors are covered: a wrong depth or sound speed
+     * shifts the position by an amount the ellipse does not include. (A
+     * fitted depth's uncertainty is included: the east/north block of the
+     * covariance is their uncertainty whatever the depth turns out to be.)
+     */
+    fun errorEllipse(rangeSigmaM: Double, confidence: Double = 0.95): ErrorEllipse {
+        require(confidence > 0 && confidence < 1) { "confidence must be between 0 and 1" }
+        val k = sqrt(-2 * ln(1 - confidence))
+        val horizontal = listOf(covariance[0][0], covariance[0][1], covariance[1][1])
+        if (!horizontal.all { it.isFinite() }) {
+            return ErrorEllipse(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NaN, confidence)
+        }
+        val (a, b, c) = horizontal.map { it * rangeSigmaM * rangeSigmaM }
+        val (major, minor, fromEast) = symmetric2x2Eigen(a, b, c)
+        return ErrorEllipse(
+            semiMajorM = k * sqrt(major),
+            semiMinorM = k * sqrt(minor),
+            // fromEast is anticlockwise from east; azimuth is clockwise
+            // from north.
+            azimuthDeg = (90 - Math.toDegrees(fromEast)).mod(180.0),
+            confidence = confidence,
+        )
+    }
 }
+
+/**
+ * Region that contains the true release position with a given probability.
+ *
+ * [azimuthDeg] is the direction of the long axis, clockwise from north,
+ * between 0 and 180 (an axis has no front or back).
+ */
+data class ErrorEllipse(
+    val semiMajorM: Double,
+    val semiMinorM: Double,
+    val azimuthDeg: Double,
+    val confidence: Double,
+)
 
 /**
  * ENU position of a release [depthM] below the sea surface at (east, north).

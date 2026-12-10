@@ -73,6 +73,9 @@ All notable changes to `releasefinder` are documented in this file. The format i
   covariance), without libraries. It matches the Python solver on every
   `testdata/` case (to about 0.05 mm, the precision the cases are stored
   with); the solver tests are ported to JUnit. Guide chapter 14.
+- `android/core`: the error ellipse (`Fix.errorEllipse`) and the depth and
+  sound-speed uncertainties (`depthSigmaM`, `soundSpeedSigma`) in Kotlin,
+  with the Python Monte Carlo tests that check them against known truth.
 
 ### Changed
 

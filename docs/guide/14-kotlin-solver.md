@@ -5,10 +5,10 @@
 This chapter covers what changed in translation, and how we know the two give
 the same answers. It assumes chapters 5 and 13.
 
-So far the port covers `locate()` and everything it calls: the first
+So far the port covers `locate()` and everything it calls (the first
 estimates, Levenberg–Marquardt, the mirror-image search, and the covariance
-matrix. The error ellipse, the depth and sound-speed sigmas and
-`geometry_warnings()` follow in the next step.
+matrix), the error ellipse, and the depth and sound-speed sigmas.
+`geometry_warnings()` follows in the next step.
 
 ## From NumPy arrays to plain arrays
 
@@ -80,6 +80,41 @@ of the ships, so the Kotlin starts there too.
   arithmetic in the same order as the Python (for example
   `scale * ((d0 + d2 * slope) / r)`, not `scale * (d0 + d2 * slope) / r`),
   so the results agree to the last digits.
+
+## The error ellipse and the sigmas
+
+Chapter 6 derives these. All the maths was already done by `locate()`: the
+covariance matrix. What is left is arithmetic on it, so the Kotlin
+`errorEllipse`, `depthSigmaM` and `soundSpeedSigma` are short methods on
+`Fix`, as in Python. Points of translation:
+
+- **`ErrorEllipse` is a `data class`.** It holds only numbers, so the
+  generated `equals()` compares what you would expect (unlike `Fix`, above),
+  and `toString()` prints every field, which helps when a test fails.
+- **`% 180` is `mod(180.0)`** again, for the ellipse's azimuth.
+- **Unpacking a list.**
+  `val (a, b, c) = horizontal.map { it * rangeSigmaM * rangeSigmaM }` gives
+  the three numbers names, as Python's
+  `(a, b), (_, c) = horizontal * range_sigma_m**2` does. Kotlin can unpack lists and
+  `Triple`s like this (up to five elements), but not nested ones, so the
+  Kotlin first picks out the three distinct numbers of the symmetric 2×2
+  block.
+- **No `np.linalg.inv` in the tests.** The Monte Carlo ellipse test needs
+  `dᵀ C⁻¹ d`; it uses the solver's own `inverseSpd`, already tested against
+  the definition of an inverse.
+
+The tests are the Python ones: four with a chosen covariance (axes, rotation
+to 45°, scaling with sigma and confidence, an unconstrained direction), two
+with real surveys (round when surrounded, long north–south when the ships are
+all east), and the **Monte Carlo** checks against known truth: across
+hundreds of noisy surveys, the 95% ellipse and the 95% depth and sound-speed
+intervals must contain the truth between 91% and 99% of the time. Kotlin's
+random numbers are not Python's, so these are genuinely new trials of the
+same claim, not copies of Python's results.
+
+To see that the Monte Carlo tests have teeth: forgetting to multiply by the
+range sigma in `Fix.sigma` (so every interval is computed for 1 m of noise
+instead of 5 m) fails exactly those four tests.
 
 ## The tests
 

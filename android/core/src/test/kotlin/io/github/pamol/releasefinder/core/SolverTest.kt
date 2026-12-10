@@ -12,17 +12,22 @@ import org.junit.jupiter.params.provider.ValueSource
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.sqrt
 
 /**
- * Ports of python/tests/test_solver.py, same names in camelCase, for the
- * tests of locate() itself. The error-ellipse and geometry-warning tests
- * follow with those features.
+ * Ports of python/tests/test_solver.py, same names in camelCase. The
+ * geometry-warning tests follow with that feature.
  *
  * The helpers build surveys around a release we choose (known truth), with
  * ranges computed independently of the solver's local frame.
  */
 class SolverTest {
+
+    companion object {
+        /** The confidence at which the ellipse's scale factor k is 1. */
+        val ONE_SIGMA = 1 - kotlin.math.exp(-0.5)
+    }
 
     /** Ship positions, the slant ranges measured from them, in metres. */
     class Survey(val lats: List<Double>, val lons: List<Double>, val ranges: List<Double>)
@@ -115,6 +120,95 @@ class SolverTest {
             locate(listOf(0.0, 0.01, 0.02), listOf(0.0, 0.01), List(3) { 5000.0 }, depthM = 4000.0)
         }
         assertTrue("same length" in e.message!!)
+    }
+
+    // --- Error ellipse ----------------------------------------------------------
+
+    /** A Fix with a chosen covariance, to test the ellipse arithmetic alone. */
+    private fun fixWithCovariance(vararg rows: DoubleArray) = Fix(
+        lat = 0.0,
+        lon = 0.0,
+        depthM = 0.0,
+        residualsM = DoubleArray(3),
+        iterations = 1,
+        converged = true,
+        covariance = arrayOf(*rows),
+        stationBearingsDeg = listOf(0.0, 120.0, 240.0),
+    )
+
+    @Test
+    fun ellipseAxesAlongEastAndNorth() {
+        val e = fixWithCovariance(doubleArrayOf(4.0, 0.0), doubleArrayOf(0.0, 1.0)).errorEllipse(1.0, ONE_SIGMA)
+        assertEquals(2.0, e.semiMajorM, 1e-9)
+        assertEquals(1.0, e.semiMinorM, 1e-9)
+        assertEquals(90.0, e.azimuthDeg, 1e-9) // long axis east-west
+    }
+
+    @Test
+    fun ellipseRotatedToNorthEast() {
+        // Variance 4 along (1, 1)/sqrt(2) and 1 along (1, -1)/sqrt(2).
+        val e = fixWithCovariance(doubleArrayOf(2.5, 1.5), doubleArrayOf(1.5, 2.5)).errorEllipse(1.0, ONE_SIGMA)
+        assertEquals(2.0, e.semiMajorM, 1e-9)
+        assertEquals(1.0, e.semiMinorM, 1e-9)
+        assertEquals(45.0, e.azimuthDeg, 1e-9)
+    }
+
+    @Test
+    fun ellipseScalesWithSigmaAndConfidence() {
+        val fix = fixWithCovariance(doubleArrayOf(4.0, 0.0), doubleArrayOf(0.0, 1.0))
+        assertEquals(6.0, fix.errorEllipse(3.0, ONE_SIGMA).semiMajorM, 1e-9)
+        assertEquals(2 * 2.4477, fix.errorEllipse(1.0, 0.95).semiMajorM, 2 * 2.4477 * 1e-4)
+        val e = assertThrows<IllegalArgumentException> { fix.errorEllipse(1.0, 1.0) }
+        assertTrue("confidence" in e.message!!)
+    }
+
+    @Test
+    fun ellipseUnconstrainedDirection() {
+        val inf = Double.POSITIVE_INFINITY
+        val e = fixWithCovariance(doubleArrayOf(inf, inf), doubleArrayOf(inf, inf)).errorEllipse(5.0)
+        assertEquals(inf, e.semiMajorM)
+    }
+
+    @Test
+    fun ellipseRoundWhenShipsSurroundRelease() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, n = 8)
+        val e = locate(s.lats, s.lons, s.ranges, depthM = 4000.0).errorEllipse(5.0)
+        assertEquals(e.semiMajorM, e.semiMinorM, 0.01 * e.semiMajorM)
+    }
+
+    /** Ships to the east pin down east-west well, north-south poorly. */
+    @Test
+    fun ellipseLongNorthSouthWhenShipsAllEast() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, bearingsDeg = listOf(60.0, 90.0, 120.0))
+        val e = locate(s.lats, s.lons, s.ranges, depthM = 4000.0).errorEllipse(5.0)
+        assertTrue(e.semiMajorM > 2 * e.semiMinorM) // 2.2 here; 1.0 when surrounded
+        assertTrue(minOf(e.azimuthDeg, 180 - e.azimuthDeg) < 5) // close to north-south
+    }
+
+    /**
+     * Monte Carlo check against known truth: with 5 m range noise, the 95%
+     * ellipse must contain the true position in about 95% of noisy surveys.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("surrounded, ''", "all-east, 60 90 120", "four, 0 100 200 300")
+    fun ellipseContainsTruth95PercentOfTheTime(name: String, bearings: String) {
+        val bearingsDeg = bearings.takeIf { it.isNotEmpty() }?.split(" ")?.map { it.toDouble() }
+        val (lat, lon, sigma, trials) = listOf(-20.0, 100.0, 5.0, 400.0)
+        val truth = LocalFrame(lat, lon)
+        val k2 = -2 * ln(1 - 0.95)
+        var inside = 0
+        for (seed in 0L until trials.toLong()) {
+            val s = survey(lat, lon, 4000.0, 6000.0, noiseM = sigma, seed = seed, bearingsDeg = bearingsDeg)
+            val fix = locate(s.lats, s.lons, s.ranges, depthM = 4000.0)
+            val (east, north) = eastNorth(truth, fix)
+            val d = doubleArrayOf(east, north)
+            // dᵀ (sigma² covariance)⁻¹ d, the squared "distance in sigmas"
+            val inverse = inverseSpd(fix.covariance)
+            val m2 = (0..1).sumOf { i -> (0..1).sumOf { j -> d[i] * inverse[i][j] * d[j] } } / (sigma * sigma)
+            if (m2 <= k2) inside++
+        }
+        // Binomial standard deviation is sqrt(0.95 * 0.05 / 400) = 1.1%.
+        assertTrue(inside / trials in 0.91..0.99, "$inside of ${trials.toInt()} inside")
     }
 
     // --- Ships in a line and the mirror-image solution -----------------------
@@ -261,6 +355,42 @@ class SolverTest {
         assertTrue("at least 4 ranges to fit depth" in e.message!!)
     }
 
+    @Test
+    fun depthSigmaOnlyWhenFitted() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0)
+        val e = assertThrows<IllegalArgumentException> {
+            locate(s.lats, s.lons, s.ranges, depthM = 4000.0).depthSigmaM(5.0)
+        }
+        assertTrue("not fitted" in e.message!!)
+    }
+
+    /** With a symmetric layout a depth error shifts every range alike. */
+    @Test
+    fun surroundingShipsFitDepthAtNoCostToPosition() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0)
+        val fitted = locate(s.lats, s.lons, s.ranges, depthM = 4000.0, fitDepth = true)
+        val fixed = locate(s.lats, s.lons, s.ranges, depthM = 4000.0)
+        val expected = fixed.errorEllipse(5.0).semiMajorM
+        assertEquals(expected, fitted.errorEllipse(5.0).semiMajorM, 0.01 * expected)
+        assertTrue(fitted.depthSigmaM(5.0) < 5.0)
+    }
+
+    /** Monte Carlo against known truth: the 95% depth interval holds ~95%. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("surrounded, ''", "one-sided, 30 75 120 165")
+    fun depthSigmaMatchesScatter(name: String, bearings: String) {
+        val bearingsDeg = bearings.takeIf { it.isNotEmpty() }?.split(" ")?.map { it.toDouble() }
+        val trials = 300
+        val sigma = 5.0
+        var inside = 0
+        for (seed in 0L until trials.toLong()) {
+            val s = survey(30.0, 20.0, 4000.0, 6000.0, noiseM = sigma, seed = seed, bearingsDeg = bearingsDeg)
+            val fix = locate(s.lats, s.lons, s.ranges, depthM = 4050.0, fitDepth = true)
+            if (abs(fix.depthM - 4000) <= 1.96 * fix.depthSigmaM(sigma)) inside++
+        }
+        assertTrue(inside.toDouble() / trials in 0.91..0.99, "$inside of $trials inside")
+    }
+
     // --- Fitting a sound-speed factor -----------------------------------------
 
     /**
@@ -268,15 +398,17 @@ class SolverTest {
      * range multiplied by [factor], as a deck unit with the wrong sound speed
      * would report them. Python: rings().
      */
-    private fun rings(radii: List<Double>, factor: Double = 1.0): Survey {
+    private fun rings(radii: List<Double>, factor: Double = 1.0, noiseM: Double = 0.0, seed: Long = 0): Survey {
         val lats = mutableListOf<Double>()
         val lons = mutableListOf<Double>()
         val ranges = mutableListOf<Double>()
-        for (radius in radii) {
+        for ((j, radius) in radii.withIndex()) {
+            // Each ring its own seed, so that rings do not share noise.
+            val ringSeed = seed * 10 + j
             val s = if (radius > 0) {
-                survey(30.0, 20.0, 4000.0, radius, n = 6)
+                survey(30.0, 20.0, 4000.0, radius, n = 6, noiseM = noiseM, seed = ringSeed)
             } else {
-                survey(30.0, 20.0, 4000.0, radius, bearingsDeg = listOf(0.0))
+                survey(30.0, 20.0, 4000.0, radius, noiseM = noiseM, seed = ringSeed, bearingsDeg = listOf(0.0))
             }
             lats += s.lats
             lons += s.lons
@@ -319,5 +451,24 @@ class SolverTest {
             locate(s.lats.take(4), s.lons.take(4), s.ranges.take(4), 4000.0, fitDepth = true, fitSoundSpeed = true)
         }
         assertTrue("at least 5 ranges to fit depth and sound" in e.message!!)
+        val notFitted = assertThrows<IllegalArgumentException> {
+            locate(s.lats, s.lons, s.ranges, 4000.0).soundSpeedSigma(5.0)
+        }
+        assertTrue("sound speed was given, not fitted" in notFitted.message!!)
+    }
+
+    /** Monte Carlo against known truth: the 95% interval holds ~95%. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("depth-given, 6000 0, false", "depth-fitted, 2000 8000, true")
+    fun soundSpeedSigmaMatchesScatter(name: String, radii: String, fitDepth: Boolean) {
+        val trials = 300
+        val sigma = 5.0
+        var inside = 0
+        for (seed in 0L until trials.toLong()) {
+            val s = rings(radii.split(" ").map { it.toDouble() }, factor = 1.02, noiseM = sigma, seed = seed)
+            val fix = locate(s.lats, s.lons, s.ranges, 4000.0, fitDepth = fitDepth, fitSoundSpeed = true)
+            if (abs(fix.soundSpeedFactor - 1.02) <= 1.96 * fix.soundSpeedSigma(sigma)) inside++
+        }
+        assertTrue(inside.toDouble() / trials in 0.91..0.99, "$inside of $trials inside")
     }
 }
