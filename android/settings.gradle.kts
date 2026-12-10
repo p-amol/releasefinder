@@ -21,3 +21,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "releasefinder"
 include(":app")
+include(":core")

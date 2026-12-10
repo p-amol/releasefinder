@@ -39,6 +39,9 @@ android {
 }
 
 dependencies {
+    // The maths (geodesy, later the solver), kept free of Android.
+    implementation(project(":core"))
+
     // The BOM ("bill of materials") picks matching versions for all Compose
     // libraries, so they need no version of their own below.
     implementation(platform(libs.androidx.compose.bom))

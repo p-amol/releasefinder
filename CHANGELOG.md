@@ -64,6 +64,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   pinned checksum, Android Gradle Plugin 9.5.3, Kotlin 2.5.0, Jetpack
   Compose) that builds and shows the app's name, for Android 8.0 and later.
   It has no internet permission. Guide chapter 12 explains every file.
+- `android/core`: the geodesy (WGS84 local east/north/up frame) ported to
+  plain Kotlin, with the Python tests ported to JUnit, including distances
+  checked against exact geodesics across the ±180° meridian. Guide
+  chapter 13 explains the Kotlin side by side with the Python.
 
 ### Changed
 

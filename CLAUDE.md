@@ -56,8 +56,14 @@ Run from `android/` (needs `ANDROID_HOME` and a full JDK in `JAVA_HOME`, e.g.
 ```bash
 ./gradlew assembleDebug                         # build the debug APK
 ./gradlew installDebug                          # install on phone/emulator
+./gradlew :core:test                            # maths tests (JUnit)
+./gradlew build                                 # all modules, tests, Lint
 ```
 
+- `core/`: the maths in plain Kotlin (no Android), ported line by line from
+  `python/`, with each Python test ported under the same name. Python's `%`
+  is Kotlin's `mod()`, not `%`.
+- `app/`: screens; uses `core`.
 - Versions live only in `gradle/libs.versions.toml`; use stable releases.
 - No `INTERNET` permission in the manifest: the app must work offline.
 - The solver port must stay library-free and follow `solver.py` line by line.
