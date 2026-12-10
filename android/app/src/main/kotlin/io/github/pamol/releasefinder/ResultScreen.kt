@@ -1,12 +1,14 @@
 /*
  * The Result tab: the release position for the survey as it is now on the
  * Survey tab, with its uncertainty, warnings, advice, map and per-ship
- * misfits.
+ * misfits, and buttons to save or share it as CSV.
  * The content comes from SurveyForm.locate() (ResultReport.kt); this file
  * only draws it. See chapter 17 of the guide.
  */
 package io.github.pamol.releasefinder
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,13 +20,20 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.pamol.releasefinder.core.EXPORT_FILE_NAME
 
 @Composable
 fun ResultTab(form: SurveyForm, modifier: Modifier = Modifier) {
@@ -70,6 +79,37 @@ private fun Located(report: ResultReport) {
 
     Heading("Ships")
     ShipTable(report.ships)
+
+    Heading("Export")
+    ExportButtons(report)
+}
+
+/**
+ * Save the results CSV to a file the user picks, or share it with another
+ * app. A message under the buttons says whether saving worked; it is
+ * cleared when the result changes.
+ */
+@Composable
+private fun ExportButtons(report: ResultReport) {
+    val context = LocalContext.current
+    var status by remember(report.csv) { mutableStateOf<Notice?>(null) }
+    // The launcher's callback runs later; let it see the current CSV.
+    val csv by rememberUpdatedState(report.csv)
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) {
+            val error = saveText(context.contentResolver, uri, csv)
+            status = if (error == null) {
+                Notice(Notice.Kind.INFO, "Saved the results.")
+            } else {
+                Notice(Notice.Kind.ERROR, error)
+            }
+        }
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedButton(onClick = { save.launch(EXPORT_FILE_NAME) }) { Text("Save CSV") }
+        OutlinedButton(onClick = { shareCsv(context, report.csv, report.summary) }) { Text("Share CSV") }
+    }
+    status?.let { NoticeCard(it.kind, it.text) }
 }
 
 /** A labelled value in a card, like Streamlit's st.metric. */

@@ -53,6 +53,8 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.activity.compose)
+    // FileProvider, to share the results CSV with other apps.
+    implementation(libs.androidx.core)
     // Previews in Android Studio; only in debug builds.
     debugImplementation(libs.androidx.compose.ui.tooling)
 

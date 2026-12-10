@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Which of the app's files the FileProvider may hand to other apps when
+     sharing: only the cache folder "exports", where the results CSV is
+     written just before it is shared. -->
+<paths>
+    <cache-path name="exports" path="exports/" />
+</paths>

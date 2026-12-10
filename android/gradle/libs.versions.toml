@@ -6,11 +6,13 @@ agp = "9.5.3"                  # Android Gradle Plugin
 kotlin = "2.5.0"
 composeBom = "2026.12.00"      # pins all Jetpack Compose libraries together
 activityCompose = "1.13.0"
+androidxCore = "1.19.1"        # FileProvider, for sharing files
 junit = "6.1.3"                # JUnit, the test framework
 kotlinxSerialization = "1.13.0" # JSON reading, for tests only
 
 [libraries]
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
+androidx-core = { group = "androidx.core", name = "core", version.ref = "androidxCore" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 androidx-compose-ui-tooling = { group = "androidx.compose.ui", name = "ui-tooling" }
