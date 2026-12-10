@@ -1,6 +1,7 @@
 /*
  * The Result tab: the release position for the survey as it is now on the
- * Survey tab, with its uncertainty, warnings, advice and per-ship misfits.
+ * Survey tab, with its uncertainty, warnings, advice, map and per-ship
+ * misfits.
  * The content comes from SurveyForm.locate() (ResultReport.kt); this file
  * only draws it. See chapter 17 of the guide.
  */
@@ -63,6 +64,9 @@ private fun Located(report: ResultReport) {
         }
     }
     report.notices.forEach { NoticeCard(it.kind, it.text) }
+
+    Heading("Map")
+    SurveyMap(report.map, report.fix.lat, report.fix.lon, report.rangeSigmaM)
 
     Heading("Ships")
     ShipTable(report.ships)

@@ -37,6 +37,8 @@ class ResultReportTest {
         assertEquals("95% error ellipse (for 5 m range errors): 63 m by 44 m, long axis towards 93°.", texts[0])
         assertTrue("typically 0.4 times the depth" in texts[1], texts[1])
         assertEquals(2, texts.size) // no geometry warnings: testdata expects none
+        assertEquals(3, report.map.ships.size)
+        assertEquals(3, report.map.radiiM.count { it != null })
     }
 
     /** testdata/example_equator.json: anchor_offset_m is 358.6 for its anchor_drop. */
