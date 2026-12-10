@@ -9,6 +9,7 @@ import org.junit.jupiter.api.fail
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import java.util.SplittableRandom
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -48,9 +49,12 @@ class SolverTest {
         seed: Long = 0,
         bearingsDeg: List<Double>? = null,
     ): Survey {
-        // java.util.Random has a Gaussian generator; its numbers differ from
-        // Python's random.gauss, so noisy tests check statistics, not values.
-        val rng = java.util.Random(seed)
+        // SplittableRandom, not java.util.Random: the latter barely mixes its
+        // seed, so its first draws for seeds 0, 1, 2, ... are alike (mean 0.9,
+        // not 0), which made the Monte Carlo tests' "noise" far from random.
+        // Either way the numbers differ from Python's random.gauss, so noisy
+        // tests check statistics, not values.
+        val rng = SplittableRandom(seed)
         val (rx, ry, rz) = geodeticToEcef(lat, lon, -depthM)
         val mPerDegLat = 111_000.0
         val mPerDegLon = 111_000.0 * cos(Math.toRadians(lat))
@@ -230,7 +234,7 @@ class SolverTest {
     ): Pair<Survey, LocalFrame> {
         val frame = LocalFrame(lat, lon)
         val (rx, ry, rz) = geodeticToEcef(lat, lon, -depthM)
-        val rng = java.util.Random(seed)
+        val rng = SplittableRandom(seed)
         val span = northsM.maxOf { abs(it) }
         val lats = mutableListOf<Double>()
         val lons = mutableListOf<Double>()
@@ -309,7 +313,7 @@ class SolverTest {
     @ParameterizedTest(name = "{0} x {0}")
     @ValueSource(ints = [2, 3, 4])
     fun spdSolveAndInverse(n: Int) {
-        val rng = java.util.Random(n.toLong())
+        val rng = SplittableRandom(n.toLong())
         val a = Array(n + 3) { DoubleArray(n) { rng.nextGaussian() } }
         // m = a^T a: symmetric positive definite, like J^T J
         val m = Array(n) { i -> DoubleArray(n) { j -> a.sumOf { row -> row[i] * row[j] } } }

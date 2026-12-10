@@ -130,10 +130,22 @@ choose, in ECEF, independently of the solver.
 
 Two differences from Python:
 
-- **Random numbers.** Kotlin uses `java.util.Random(seed).nextGaussian()`.
-  It produces different numbers from Python's `random.gauss` with the same
-  seed, so the noisy tests check the same *statistics* (the fix is within
-  50 m, the misfit reflects 5 m of noise), never exact values.
+- **Random numbers.** Kotlin uses
+  `java.util.SplittableRandom(seed).nextGaussian()`. It produces different
+  numbers from Python's `random.gauss` with the same seed, so the noisy tests
+  check the same *statistics* (the fix is within 50 m, the misfit reflects
+  5 m of noise), never exact values.
+
+  Not `java.util.Random`, the better-known class: it barely mixes its seed,
+  so for seeds 0, 1, 2, … its first draws are alike. Over seeds 0–99 the
+  first `nextGaussian()` averaged 0.89 with a spread of 0.64, where real
+  Gaussian noise gives 0 and 1. A Monte Carlo test running one survey per
+  seed then adds nearly the same "noise" to the first ship every time. The
+  mirror-warning test caught it: only 14 of 500 noisy surveys landed on the
+  wrong side, where Python gets 48–70. `SplittableRandom` scrambles its seed
+  (over 10 000 seeds: mean 0.00, spread 1.00) and gives 48. The lesson:
+  before trusting a Monte Carlo test, check that its random numbers are
+  random *across the trials*, not only within one run.
 - **The linear algebra test.** Python compares `_solve_spd` with
   `numpy.linalg.solve`. Kotlin has nothing to compare with, so it checks the
   definitions instead: `m x` gives back `b`, and `m` times its inverse is the
