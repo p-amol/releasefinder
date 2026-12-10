@@ -2,7 +2,7 @@
  * Locate a release on the seafloor from ship slant ranges. A line-by-line
  * port of python/src/releasefinder/solver.py: see that file, and chapters 4
  * and 5 of the guide, for the method. This file holds the fit itself
- * (locate); the error ellipse and geometry warnings follow separately.
+ * (locate), its error ellipse, and the geometry warnings.
  *
  * The model: the transducer at s_i measures the slant range S_i to the
  * release at r, predicted as rho_i(r) = |s_i - r|. The solver finds the r
@@ -14,9 +14,11 @@
  */
 package io.github.pamol.releasefinder.core
 
+import java.util.Locale
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -79,7 +81,73 @@ class Fix(
     /** Whether the sound-speed factor was solved for. */
     val soundSpeedFitted: Boolean
         get() = "sound_speed" in parameters
+
+    private fun sigma(name: String, rangeSigmaM: Double): Double {
+        require(name in parameters) { "${name.replace('_', ' ')} was given, not fitted" }
+        val i = parameters.indexOf(name)
+        return rangeSigmaM * sqrt(covariance[i][i])
+    }
+
+    /**
+     * Standard deviation of the fitted depth for ranges with random errors
+     * of [rangeSigmaM] (multiply by 1.96 for a 95% interval).
+     */
+    fun depthSigmaM(rangeSigmaM: Double): Double = sigma("depth", rangeSigmaM)
+
+    /**
+     * Standard deviation of the fitted sound-speed factor for ranges with
+     * random errors of [rangeSigmaM] (a fraction: 0.001 is 0.1%).
+     */
+    fun soundSpeedSigma(rangeSigmaM: Double): Double = sigma("sound_speed", rangeSigmaM)
+
+    /**
+     * Error ellipse of the position for ranges with random errors of
+     * [rangeSigmaM] (one standard deviation).
+     *
+     * The position error is approximately Gaussian with covariance
+     * C = sigma² * covariance. Points d with dᵀ C⁻¹ d <= k² form an ellipse
+     * whose semi-axes are k * sqrt(eigenvalues of C). For two dimensions
+     * dᵀ C⁻¹ d follows a chi-squared distribution with two degrees of
+     * freedom, P(<= k²) = 1 - exp(-k² / 2), so k = sqrt(-2 ln(1 - confidence)):
+     * 2.45 for 95%.
+     *
+     * Only random range errors are covered: a wrong depth or sound speed
+     * shifts the position by an amount the ellipse does not include. (A
+     * fitted depth's uncertainty is included: the east/north block of the
+     * covariance is their uncertainty whatever the depth turns out to be.)
+     */
+    fun errorEllipse(rangeSigmaM: Double, confidence: Double = 0.95): ErrorEllipse {
+        require(confidence > 0 && confidence < 1) { "confidence must be between 0 and 1" }
+        val k = sqrt(-2 * ln(1 - confidence))
+        val horizontal = listOf(covariance[0][0], covariance[0][1], covariance[1][1])
+        if (!horizontal.all { it.isFinite() }) {
+            return ErrorEllipse(Double.POSITIVE_INFINITY, Double.POSITIVE_INFINITY, Double.NaN, confidence)
+        }
+        val (a, b, c) = horizontal.map { it * rangeSigmaM * rangeSigmaM }
+        val (major, minor, fromEast) = symmetric2x2Eigen(a, b, c)
+        return ErrorEllipse(
+            semiMajorM = k * sqrt(major),
+            semiMinorM = k * sqrt(minor),
+            // fromEast is anticlockwise from east; azimuth is clockwise
+            // from north.
+            azimuthDeg = (90 - Math.toDegrees(fromEast)).mod(180.0),
+            confidence = confidence,
+        )
+    }
 }
+
+/**
+ * Region that contains the true release position with a given probability.
+ *
+ * [azimuthDeg] is the direction of the long axis, clockwise from north,
+ * between 0 and 180 (an axis has no front or back).
+ */
+data class ErrorEllipse(
+    val semiMajorM: Double,
+    val semiMinorM: Double,
+    val azimuthDeg: Double,
+    val confidence: Double,
+)
 
 /**
  * ENU position of a release [depthM] below the sea surface at (east, north).
@@ -450,6 +518,126 @@ internal fun inverseSpd(m: Array<DoubleArray>): Array<DoubleArray> {
         return Array(n) { DoubleArray(n) { Double.POSITIVE_INFINITY } }
     }
     return Array(n) { i -> DoubleArray(n) { k -> columns[k]!![i] } }
+}
+
+// --- Geometry warnings ---------------------------------------------------------
+
+// Warn when the error ellipse is this many times longer than it is wide.
+const val ELONGATION_LIMIT = 3.0
+
+// Warn about the mirror-image solution when it fits worse by less than this,
+// measured as delta = (SSR_other - SSR_best) / sigma² (SSR: sum of squared
+// residuals). Noise e changes the difference mainly through 2 b.e, where b is
+// the other side's noise-free misfit; its variance is 4 sigma² |b|², so the
+// chance that noise alone makes the wrong side fit better is about
+// Phi(-sqrt(delta) / 2). That is 1% at delta = 21.6.
+const val MIRROR_MIN_DELTA = 21.6
+
+// Warn about a fitted depth whose 95% interval is wider than this fraction of
+// it. An echo-sounder depth is good to about 1-2% (it also assumes a sound
+// speed), so a fitted depth less certain than that adds nothing.
+const val DEPTH_RELATIVE_LIMIT = 0.02
+
+// Warn about a fitted sound-speed factor whose 95% interval is wider than
+// +-1%: the nominal 1500 m/s is usually within a couple of percent of the
+// true mean sound speed, so a factor less certain than that adds little.
+const val SOUND_SPEED_LIMIT = 0.01
+
+/** A weakness of the survey layout, with a stable code for programs. */
+data class GeometryWarning(
+    /** "mirror", "depth_poor", "sound_speed_poor", "elongated" or "one_sided" */
+    val code: String,
+    val message: String,
+)
+
+/**
+ * Python's f"{x:.Nf}": [x] with [decimals] decimal places. Locale.ROOT
+ * keeps the decimal point a point: the default locale would write 0,5 on a
+ * phone set to German or French.
+ */
+private fun fixed(x: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", x)
+
+/**
+ * Check how well the survey layout pins down the release.
+ *
+ * [fix] is the result of [locate]; [rangeSigmaM] the typical random error of
+ * one slant range, in metres. Returns warnings, in order of how badly they
+ * affect the result: an empty list for a well-surrounded release.
+ */
+fun geometryWarnings(fix: Fix, rangeSigmaM: Double): List<GeometryWarning> {
+    val warnings = mutableListOf<GeometryWarning>()
+
+    val alt = fix.alternative
+    if (alt != null) {
+        val ssr = dot(fix.residualsM, fix.residualsM)
+        val delta = (dot(alt.residualsM, alt.residualsM) - ssr) / (rangeSigmaM * rangeSigmaM)
+        if (delta < MIRROR_MIN_DELTA) {
+            val offset = LocalFrame(fix.lat, fix.lon).toLocal(alt.lat, alt.lon)
+            warnings += GeometryWarning(
+                "mirror",
+                "A mirror-image position ${fixed(hypot(offset.east, offset.north), 0)} m away, " +
+                    "at ${fixed(alt.lat, 6)}, ${fixed(alt.lon, 6)} on the other side of the " +
+                    "ship track, fits almost as well: the ranges cannot reliably " +
+                    "tell which side the release is on. Add a range from well off " +
+                    "the track.",
+            )
+        }
+    }
+
+    if (fix.depthFitted) {
+        val halfWidth = 1.96 * fix.depthSigmaM(rangeSigmaM)
+        if (halfWidth > DEPTH_RELATIVE_LIMIT * fix.depthM) {
+            warnings += GeometryWarning(
+                "depth_poor",
+                "The ranges determine the depth poorly (${fixed(fix.depthM, 0)} m " +
+                    "± ${fixed(halfWidth, 0)} m at 95%). Use the " +
+                    "known depth instead, or add ranges from near overhead and " +
+                    "from all round.",
+            )
+        }
+    }
+
+    if (fix.soundSpeedFitted) {
+        val halfWidth = 1.96 * fix.soundSpeedSigma(rangeSigmaM)
+        if (halfWidth > SOUND_SPEED_LIMIT) {
+            warnings += GeometryWarning(
+                "sound_speed_poor",
+                "The ranges determine the sound-speed factor poorly " +
+                    "(${fixed(fix.soundSpeedFactor, 4)} ± " +
+                    "${fixed(halfWidth, 4)} at 95%). Add ranges from both near " +
+                    "overhead and far off, or give the depth instead of " +
+                    "fitting it.",
+            )
+        }
+    }
+
+    val ellipse = fix.errorEllipse(rangeSigmaM)
+    if (ellipse.semiMajorM > ELONGATION_LIMIT * ellipse.semiMinorM) {
+        warnings += GeometryWarning(
+            "elongated",
+            "The position is much less certain along bearing " +
+                "${fixed(ellipse.azimuthDeg, 0)}° than across it " +
+                "(95% ellipse ${fixed(2 * ellipse.semiMajorM, 0)} m by " +
+                "${fixed(2 * ellipse.semiMinorM, 0)} m). Add a range from a " +
+                "different direction.",
+        )
+    }
+
+    val bearings = fix.stationBearingsDeg.sorted()
+    // Gaps between neighbouring bearings, including the one across north.
+    val following = bearings.drop(1) + bearings.take(1)
+    val gaps = bearings.zip(following) { a, b -> (b - a).mod(360.0) }
+    val widest = gaps.max()
+    if (widest > 180) {
+        warnings += GeometryWarning(
+            "one_sided",
+            "All ranges were taken from one side of the release (no ship " +
+                "within a ${fixed(widest, 0)}° arc). Add a range " +
+                "from the opposite side.",
+        )
+    }
+
+    return warnings
 }
 
 // --- Small vector and matrix helpers (NumPy does these in the Python) ------

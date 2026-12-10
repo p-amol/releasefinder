@@ -5,10 +5,10 @@
 This chapter covers what changed in translation, and how we know the two give
 the same answers. It assumes chapters 5 and 13.
 
-So far the port covers `locate()` and everything it calls: the first
-estimates, Levenberg–Marquardt, the mirror-image search, and the covariance
-matrix. The error ellipse, the depth and sound-speed sigmas and
-`geometry_warnings()` follow in the next step.
+The port covers all of `solver.py`: `locate()` and everything it calls
+(the first estimates, Levenberg–Marquardt, the mirror-image search, and the
+covariance matrix), the error ellipse, the depth and sound-speed sigmas, and
+`geometryWarnings()`.
 
 ## From NumPy arrays to plain arrays
 
@@ -81,6 +81,74 @@ of the ships, so the Kotlin starts there too.
   `scale * ((d0 + d2 * slope) / r)`, not `scale * (d0 + d2 * slope) / r`),
   so the results agree to the last digits.
 
+## The error ellipse and the sigmas
+
+Chapter 6 derives these. All the maths was already done by `locate()`: the
+covariance matrix. What is left is arithmetic on it, so the Kotlin
+`errorEllipse`, `depthSigmaM` and `soundSpeedSigma` are short methods on
+`Fix`, as in Python. Points of translation:
+
+- **`ErrorEllipse` is a `data class`.** It holds only numbers, so the
+  generated `equals()` compares what you would expect (unlike `Fix`, above),
+  and `toString()` prints every field, which helps when a test fails.
+- **`% 180` is `mod(180.0)`** again, for the ellipse's azimuth.
+- **Unpacking a list.**
+  `val (a, b, c) = horizontal.map { it * rangeSigmaM * rangeSigmaM }` gives
+  the three numbers names, as Python's
+  `(a, b), (_, c) = horizontal * range_sigma_m**2` does. Kotlin can unpack lists and
+  `Triple`s like this (up to five elements), but not nested ones, so the
+  Kotlin first picks out the three distinct numbers of the symmetric 2×2
+  block.
+- **No `np.linalg.inv` in the tests.** The Monte Carlo ellipse test needs
+  `dᵀ C⁻¹ d`; it uses the solver's own `inverseSpd`, already tested against
+  the definition of an inverse.
+
+The tests are the Python ones: four with a chosen covariance (axes, rotation
+to 45°, scaling with sigma and confidence, an unconstrained direction), two
+with real surveys (round when surrounded, long north–south when the ships are
+all east), and the **Monte Carlo** checks against known truth: across
+hundreds of noisy surveys, the 95% ellipse and the 95% depth and sound-speed
+intervals must contain the truth between 91% and 99% of the time. Kotlin's
+random numbers are not Python's, so these are genuinely new trials of the
+same claim, not copies of Python's results.
+
+To see that the Monte Carlo tests have teeth: forgetting to multiply by the
+range sigma in `Fix.sigma` (so every interval is computed for 1 m of noise
+instead of 5 m) fails exactly those four tests.
+
+## The geometry warnings
+
+`geometryWarnings(fix, rangeSigmaM)` is chapter 7's `geometry_warnings`,
+check for check, with the same four limits as `const val`s and the same
+codes (`"mirror"`, `"one_sided"`, …), because programs and the shared cases
+compare the codes. Two points of translation:
+
+- **Numbers in messages: `Locale.ROOT`.** Python's `f"{x:.0f}"` always
+  writes a decimal point. Kotlin's `"%.0f".format(x)` uses the phone's
+  language settings, so a phone set to German would say "30,123456" and a
+  position copied from the message would be wrong. The helper `fixed()`
+  formats with `Locale.ROOT`, which never changes, and the Kotlin-only test
+  `messagesIgnoreThePhonesLocale` switches the default to German to check.
+- **The bearing gaps** read almost like the Python:
+  `bearings.drop(1) + bearings.take(1)` is `bearings[1:] + bearings[:1]`,
+  and `zip(following) { a, b -> (b - a).mod(360.0) }` pairs and subtracts in
+  one step.
+
+The warning tests are the Python ones. `SharedCasesTest` now also compares
+each case's warning codes with `expected.warnings`, so both implementations
+must warn about the same surveys. (Two Python tests are not ported on their
+own, because the shared cases already cover them: the real survey's
+closeness to the prototype and its lack of warnings.)
+
+One test differs on purpose. Mutation checks (break the code on purpose, see
+that a test fails) found that dividing the mirror test's `delta` by σ instead
+of σ², a threshold 5 times too lax, passed every Kotlin test. Python's
+`test_mirror_warning_is_trustworthy` catches it, but only because of which
+random numbers its seeds happen to give; with Kotlin's numbers, seeds 0–99
+let it through, while 100–499 mostly catch it. So the Kotlin test runs
+500 seeds per bend, not 100 (still under a tenth of a second), with Python's
+thresholds scaled to match.
+
 ## The tests
 
 Two test classes:
@@ -95,10 +163,22 @@ choose, in ECEF, independently of the solver.
 
 Two differences from Python:
 
-- **Random numbers.** Kotlin uses `java.util.Random(seed).nextGaussian()`.
-  It produces different numbers from Python's `random.gauss` with the same
-  seed, so the noisy tests check the same *statistics* (the fix is within
-  50 m, the misfit reflects 5 m of noise), never exact values.
+- **Random numbers.** Kotlin uses
+  `java.util.SplittableRandom(seed).nextGaussian()`. It produces different
+  numbers from Python's `random.gauss` with the same seed, so the noisy tests
+  check the same *statistics* (the fix is within 50 m, the misfit reflects
+  5 m of noise), never exact values.
+
+  Not `java.util.Random`, the better-known class: it barely mixes its seed,
+  so for seeds 0, 1, 2, … its first draws are alike. Over seeds 0–99 the
+  first `nextGaussian()` averaged 0.89 with a spread of 0.64, where real
+  Gaussian noise gives 0 and 1. A Monte Carlo test running one survey per
+  seed then adds nearly the same "noise" to the first ship every time. The
+  mirror-warning test caught it: only 14 of 500 noisy surveys landed on the
+  wrong side, where Python gets 48–70. `SplittableRandom` scrambles its seed
+  (over 10 000 seeds: mean 0.00, spread 1.00) and gives 48. The lesson:
+  before trusting a Monte Carlo test, check that its random numbers are
+  random *across the trials*, not only within one run.
 - **The linear algebra test.** Python compares `_solve_spd` with
   `numpy.linalg.solve`. Kotlin has nothing to compare with, so it checks the
   definitions instead: `m x` gives back `b`, and `m` times its inverse is the
