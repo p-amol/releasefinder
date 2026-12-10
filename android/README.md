@@ -5,7 +5,9 @@ The Kotlin Android app (roadmap step 3). The maths is ported into the
 geometry warnings, reading survey CSV files, and the advice). The app has
 a Survey tab (ship table, depth, options, Open CSV, survey guidance) and a
 Result tab (position, uncertainty, warnings, advice, map, per-ship
-misfits, Save CSV and Share CSV). Chapters
+misfits, Save CSV and Share CSV). Positions are entered in decimal degrees
+(`12.576117`) or degrees and minutes (`12 34.567`, minus for south and
+west), and the result shows both. Chapters
 [12](../docs/guide/12-android-project.md) to
 [19](../docs/guide/19-android-save-share.md) of the guide explain the files.
 

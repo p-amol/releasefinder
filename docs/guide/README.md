@@ -28,7 +28,7 @@ from the `python/` folder with `.venv/bin/python`.
 | 12 | [The Android project](12-android-project.md) | `android/`: Gradle, the SDK, the build files, the manifest and a first Compose screen |
 | 13 | [Kotlin for Python readers: the geodesy port](13-kotlin-geodesy.md) | `Geodesy.kt` and its JUnit tests, side by side with Python; the `%` trap |
 | 14 | [The solver in Kotlin, and proving it agrees](14-kotlin-solver.md) | `Solver.kt`: NumPy to plain arrays, `lstsq` to normal equations, the ellipse and warnings; the shared test cases; random seeds that are not random |
-| 15 | [Reading survey files in Kotlin](15-kotlin-survey-files.md) | `SurveyCsv.kt`: a CSV reader without pandas, row checks with the Python's messages, lambdas |
+| 15 | [Reading survey files in Kotlin](15-kotlin-survey-files.md) | `SurveyCsv.kt`: a CSV reader without pandas, row checks with the Python's messages, lambdas, positions in degrees and minutes |
 | 16 | [The Survey tab: Compose state and the file picker](16-android-survey-tab.md) | State hoisting, `rememberSaveable` and process death, the system file picker, fitting a phone screen |
 | 17 | [The Result tab](17-android-result-tab.md) | Always the current survey (`remember(form)`), sealed outcomes, the Python app's numbers word for word |
 | 18 | [The map, drawn by hand](18-android-map.md) | Map geometry in metres, round-degree grid lines, drawing on a Compose `Canvas`, what tests do not see |

@@ -112,6 +112,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   table, in CSV files and for the anchor drop; files keep their text as
   written, and the result is shown in both formats. Shared test file
   `testdata/example_equator_degmin.csv`.
+- The same in the Android app: the ship table, CSV files and the anchor
+  fields take both formats (typed with the number keypad's space and minus
+  keys), and the latitude and longitude cards show degrees and minutes too.
+  Guide chapter 15.
 
 ### Changed
 
