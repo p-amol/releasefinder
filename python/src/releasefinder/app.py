@@ -31,8 +31,8 @@ def check_rows(df):
     Split a table into usable rows and the reasons the other rows are not.
 
     A row is usable when Latitude, Longitude and Distance (km) are all
-    numbers, the position is on the globe and the range is positive. Rows
-    that are entirely empty (blank lines) are dropped without comment.
+    finite numbers, the position is on the globe and the range is positive.
+    Rows that are entirely empty (blank lines) are dropped without comment.
 
     Args:
         df (pd.DataFrame): A table with the columns in COLUMNS.
@@ -51,7 +51,8 @@ def check_rows(df):
             raw, value = df.at[index, column], numbers.at[index, column]
             if pd.isna(raw):
                 reasons.append(f"{column} is empty")
-            elif pd.isna(value):
+            elif pd.isna(value) or not math.isfinite(value):
+                # pandas reads "inf" as a number; an infinite range is not one
                 reasons.append(f"{column} '{raw}' is not a number")
             elif column in LIMITS:
                 lo, hi = LIMITS[column]
