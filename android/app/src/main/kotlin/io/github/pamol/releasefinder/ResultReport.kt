@@ -11,7 +11,9 @@ import io.github.pamol.releasefinder.core.exportCsv
 import io.github.pamol.releasefinder.core.SurveyMapData
 import io.github.pamol.releasefinder.core.fixed
 import io.github.pamol.releasefinder.core.formatLat
+import io.github.pamol.releasefinder.core.formatLatDm
 import io.github.pamol.releasefinder.core.formatLon
+import io.github.pamol.releasefinder.core.formatLonDm
 import io.github.pamol.releasefinder.core.general
 import io.github.pamol.releasefinder.core.geometryWarnings
 import io.github.pamol.releasefinder.core.locate
@@ -40,6 +42,9 @@ class ResultReport(
     val fix: Fix,
     val latitude: String,
     val longitude: String,
+    /** The same position in degrees and minutes, as GPS units show it. */
+    val latitudeDm: String,
+    val longitudeDm: String,
     /** "Depth (fitted)" or "Depth (given)". */
     val depthLabel: String,
     val depth: String,
@@ -56,7 +61,8 @@ class ResultReport(
 ) {
     /** A one-line summary, sent as the message text when the CSV is shared. */
     val summary: String
-        get() = "Release position $latitude $longitude, ${depthLabel.lowercase()} $depth, RMS misfit $rms."
+        get() = "Release position $latitude $longitude ($latitudeDm $longitudeDm), " +
+            "${depthLabel.lowercase()} $depth, RMS misfit $rms."
 }
 
 /** Locate the release from the form, if it is complete. Python: main() and show_results(). */
@@ -80,7 +86,7 @@ fun SurveyForm.locate(): Outcome {
     } catch (e: IllegalArgumentException) {
         return Outcome.Failed("Error in calculation: ${e.message}")
     }
-    val anchor = if (anchorOn) Pair(parseDecimal(anchorLat)!!, parseDecimal(anchorLon)!!) else null
+    val anchor = anchor()
     return Outcome.Located(resultReport(fix, lats, lons, rangesM, anchor, sigma, leftOutCount()))
 }
 
@@ -136,6 +142,8 @@ fun resultReport(
         fix = fix,
         latitude = formatLat(fix.lat),
         longitude = formatLon(fix.lon),
+        latitudeDm = formatLatDm(fix.lat),
+        longitudeDm = formatLonDm(fix.lon),
         depthLabel = if (fix.depthFitted) "Depth (fitted)" else "Depth (given)",
         depth = "${fixed(fix.depthM, 0)} m",
         rms = "${fixed(fix.rmsM, 1)} m",

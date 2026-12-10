@@ -18,6 +18,7 @@ import io.github.pamol.releasefinder.core.SurveyFile
 import io.github.pamol.releasefinder.core.checkRows
 import io.github.pamol.releasefinder.core.describeProblems
 import io.github.pamol.releasefinder.core.loadExampleData
+import io.github.pamol.releasefinder.core.parseCoordinate
 import io.github.pamol.releasefinder.core.parseDecimal
 import java.math.BigDecimal
 import kotlin.math.max
@@ -81,9 +82,15 @@ data class SurveyForm(
 
     fun rangeSigmaError(): String? = numberError(rangeSigmaM, 0.1, Double.MAX_VALUE, "at least 0.1 m")
 
-    fun anchorLatError(): String? = if (anchorOn) numberError(anchorLat, -90.0, 90.0, "between -90 and 90") else null
+    fun anchorLatError(): String? = if (anchorOn) coordinateError(anchorLat, -90.0, 90.0, "between -90 and 90") else null
 
-    fun anchorLonError(): String? = if (anchorOn) numberError(anchorLon, -180.0, 180.0, "between -180 and 180") else null
+    fun anchorLonError(): String? = if (anchorOn) coordinateError(anchorLon, -180.0, 180.0, "between -180 and 180") else null
+
+    /** The anchor-drop position in decimal degrees, if it is switched on and valid. */
+    fun anchor(): Pair<Double, Double>? {
+        if (!anchorOn || anchorLatError() != null || anchorLonError() != null) return null
+        return Pair(parseCoordinate(anchorLat).value!!, parseCoordinate(anchorLon).value!!)
+    }
 
     /**
      * The form after opening a survey file. A usable file
@@ -94,10 +101,11 @@ data class SurveyForm(
     fun withFile(file: SurveyFile): SurveyForm {
         val notices = file.warnings.map { Notice(Notice.Kind.WARNING, it) } +
             file.errors.map { Notice(Notice.Kind.ERROR, it) }
-        val stations = file.stations ?: return copy(notices = notices)
+        if (file.stations == null) return copy(notices = notices)
         val oldDepth = file.oldDepthM
         return copy(
-            rows = stations.map { RowText(plain(it.lat), plain(it.lon), plain(it.slantRangeKm)) },
+            // As written in the file: degrees and minutes stay degrees and minutes.
+            rows = file.texts.map { (lat, lon, range) -> RowText(lat, lon, range) },
             depthM = if (oldDepth != null) plain(oldDepth.roundToLong().toDouble()) else depthM,
             notices = notices + listOfNotNull(
                 oldDepth?.let {
@@ -155,6 +163,14 @@ data class SurveyForm(
 
 /** A number as text without a needless ".0" or exponent: 4744, -0.008671. */
 fun plain(x: Double): String = BigDecimal(x.toString()).stripTrailingZeros().toPlainString()
+
+/** Why [text] is not a position from [lo] to [hi] degrees, in either format, or null if it is. */
+private fun coordinateError(text: String, lo: Double, hi: Double, range: String): String? {
+    if (text.isBlank()) return "Required"
+    val coordinate = parseCoordinate(text)
+    val value = coordinate.value ?: return coordinate.reason
+    return if (value in lo..hi) null else "Must be $range"
+}
 
 /** Why [text] is not an acceptable number from [lo] to [hi], or null if it is. */
 private fun numberError(text: String, lo: Double, hi: Double, range: String): String? {

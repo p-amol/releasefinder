@@ -21,6 +21,8 @@ class ResultReportTest {
         val report = located(SurveyForm.example())
         assertEquals("0.003617°N", report.latitude)
         assertEquals("77.362780°E", report.longitude)
+        assertEquals("0°00.2170'N", report.latitudeDm) // as the Streamlit app's caption
+        assertEquals("77°21.7668'E", report.longitudeDm)
         assertEquals("Depth (given)", report.depthLabel)
         assertEquals("4744 m", report.depth)
         assertEquals("12.6 m", report.rms)
@@ -41,7 +43,8 @@ class ResultReportTest {
         assertEquals(3, report.map.radiiM.count { it != null })
         assertTrue(report.csv.startsWith("Latitude,Longitude,Depth (m),"))
         assertEquals(
-            "Release position 0.003617°N 77.362780°E, depth (given) 4744 m, RMS misfit 12.6 m.",
+            "Release position 0.003617°N 77.362780°E (0°00.2170'N 77°21.7668'E), " +
+                "depth (given) 4744 m, RMS misfit 12.6 m.",
             report.summary,
         )
     }
@@ -50,6 +53,13 @@ class ResultReportTest {
     @Test
     fun anchorDistance() {
         val form = SurveyForm.example().copy(anchorOn = true, anchorLat = "0.0006", anchorLon = "77.3616")
+        assertEquals("359 m", located(form).anchorDistance)
+    }
+
+    /** The same anchor typed in degrees and minutes (Python: test_anchor_in_degrees_and_minutes). */
+    @Test
+    fun anchorInDegreesAndMinutes() {
+        val form = SurveyForm.example().copy(anchorOn = true, anchorLat = "0 00.036", anchorLon = "77 21.696")
         assertEquals("359 m", located(form).anchorDistance)
     }
 
