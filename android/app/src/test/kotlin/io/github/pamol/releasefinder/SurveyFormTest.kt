@@ -80,6 +80,27 @@ class SurveyFormTest {
         assertEquals("Release depth set to 4750 m from the file's 'Depth (km)' column.", form.notices[1].text)
     }
 
+    /** A file in degrees and minutes is shown as written, not converted. */
+    @Test
+    fun aDegreeMinuteFileKeepsItsText() {
+        val csv = "Latitude,Longitude,Distance (km)\n-0 00.52026, 77 22.55898 ,5.139\n"
+        val form = SurveyForm.example().withFile(readSurveyCsv(csv, "s.csv"))
+        assertEquals(listOf(RowText("-0 00.52026", "77 22.55898", "5.139")), form.rows)
+        assertEquals(-0.008671, form.stations().single().lat, 1e-12)
+    }
+
+    @Test
+    fun anchorFieldsTakeBothFormats() {
+        val form = SurveyForm.example().copy(anchorOn = true, anchorLat = "-0 30", anchorLon = "77.5")
+        assertNull(form.anchorLatError())
+        assertEquals(Pair(-0.5, 77.5), form.anchor())
+        assertEquals(
+            "'12 75' has 75 minutes; minutes must be below 60",
+            form.copy(anchorLat = "12 75").anchorLatError(),
+        )
+        assertNull(form.copy(anchorOn = false).anchor())
+    }
+
     @Test
     fun anUnusableFileKeepsTheRows() {
         val before = SurveyForm.example()

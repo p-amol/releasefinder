@@ -96,6 +96,40 @@ or a little friendlier. The tests marked "Kotlin only" pin each one down.
 - **An unclosed quote** ("the quoted field starting on line 2 is never
   closed") is reported the same way.
 
+## Positions in degrees and minutes
+
+Chapter 9 explains the rule: a space separates degrees from minutes
+(`12 34.567`), no space means decimal degrees, and a minus means south or
+west. `parseCoordinate` is the port of Python's `parse_coordinate`, with the
+same two regular expressions and the same messages. Two Kotlin points:
+
+- **A result with a reason.** Python returns a tuple `(value, reason)`.
+  Kotlin returns a small `data class Coordinate(val value: Double?, val
+  reason: String?)`, and the caller checks `coordinate.value == null`.
+  `match.destructured` names the regular expression's three groups at once:
+  `val (sign, degrees, minutesText) = match.destructured`.
+- **The sign of −0, again.** In Kotlin, `"-0".toDouble()` *is* `-0.0`, a
+  negative zero that keeps its sign, but `"-0".toInt()` is plain `0`. So
+  whether "take the sign from the degrees" goes wrong depends on how the
+  degrees are parsed. The code avoids the question by keeping the sign
+  apart from the start. The mutation check uses `toInt()`, and fails the
+  same three tests as in Python, including the shared file
+  `testdata/example_equator_degmin.csv`.
+
+`readSurveyCsv` now also returns the usable rows' text (`SurveyFile.texts`),
+so the phone shows a file's positions as written, and `formatLatDm` writes
+`0°00.2170'N` for the Result tab, rounding like Python's `round()` (through
+`BigDecimal`, the double's exact value).
+
+**Typing them on a phone.** The cells ask for the number keypad
+(`KeyboardType.Decimal`). On the emulator's Gboard that keypad has a minus
+and a space key, and tapping them really types `-0 00.52026` into a cell.
+This was checked by tapping the on-screen keys. `adb shell input text`
+would not do: it skips the keyboard, so it cannot show whether the keypad
+lets a space through. Other makers' keyboards may lack the space key on
+their number keypad; if yours does, tell us, and those fields can switch to
+a full keyboard.
+
 ## Testing it
 
 `SurveyCsvTest.kt` holds the ported Python tests (the messy file with one

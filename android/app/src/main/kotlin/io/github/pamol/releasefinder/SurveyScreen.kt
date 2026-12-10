@@ -72,6 +72,11 @@ fun SurveyTab(
         }
         form.notices.forEach { NoticeCard(it.kind, it.text) }
 
+        Text(
+            "Positions in decimal degrees (12.5761) or degrees and minutes with a " +
+                "space between them (12 34.567); minus for south and west.",
+            style = MaterialTheme.typography.bodySmall,
+        )
         ShipTable(form, onChange)
 
         form.rowProblems()?.let { NoticeCard(Notice.Kind.WARNING, it) }
@@ -116,8 +121,14 @@ fun SurveyTab(
             onCheckedChange = { onChange(form.copy(anchorOn = it)) },
         )
         if (form.anchorOn) {
-            NumberField(form.anchorLat, { onChange(form.copy(anchorLat = it)) }, "Latitude (°)", form.anchorLatError())
-            NumberField(form.anchorLon, { onChange(form.copy(anchorLon = it)) }, "Longitude (°)", form.anchorLonError())
+            NumberField(
+                form.anchorLat, { onChange(form.copy(anchorLat = it)) }, "Latitude", form.anchorLatError(),
+                help = "e.g. 12.5761 or 12 34.567; minus for south",
+            )
+            NumberField(
+                form.anchorLon, { onChange(form.copy(anchorLon = it)) }, "Longitude", form.anchorLonError(),
+                help = "e.g. 77.3760 or 77 22.559; minus for west",
+            )
         }
 
         Button(onClick = onLocate, modifier = Modifier.fillMaxWidth()) { Text("Locate") }

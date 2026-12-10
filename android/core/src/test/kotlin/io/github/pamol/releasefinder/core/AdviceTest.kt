@@ -45,6 +45,16 @@ class AdviceTest {
         assertTrue("typically 0.4 times the depth" in radiusAdvice(fix, lats, lons)!!)
     }
 
+    /** Python: test_degrees_and_minutes_are_shown_like_a_gps. */
+    @Test
+    fun degreesAndMinutesAreShownLikeAGps() {
+        assertEquals("0°00.2170'S", formatLatDm(-0.003617))
+        assertEquals("77°21.7668'E", formatLonDm(77.36278))
+        assertEquals("0°30.0000'W", formatLonDm(-0.5))
+        // 59.99999' rounds to the next degree, not to 60.0000'.
+        assertEquals("11°00.0000'N", formatLatDm(10.9999999))
+    }
+
     @Test
     fun positionsHaveHemispheresAndSixDecimals() {
         assertEquals("0.008671°S", formatLat(-0.008671))

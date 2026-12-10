@@ -5,7 +5,11 @@
  */
 package io.github.pamol.releasefinder.core
 
+import java.math.BigDecimal
+import java.math.RoundingMode
+import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.sqrt
 
@@ -16,6 +20,24 @@ fun formatLat(lat: Double): String = "${fixed(abs(lat), 6)}°${if (lat >= 0) "N"
 
 /** A longitude as 77.375983°E. */
 fun formatLon(lon: Double): String = "${fixed(abs(lon), 6)}°${if (lon >= 0) "E" else "W"}"
+
+/**
+ * A latitude in degrees and minutes, 0°00.2170'N: four decimals of a minute
+ * (about 0.2 m), like six of a degree. Python: format_lat_dm().
+ */
+fun formatLatDm(lat: Double): String = degreesMinutes(lat, "N", "S")
+
+/** A longitude in degrees and minutes, 77°21.7668'E. */
+fun formatLonDm(lon: Double): String = degreesMinutes(lon, "E", "W")
+
+private fun degreesMinutes(value: Double, positive: String, negative: String): String {
+    // Round the minutes first, so that 59.99999' becomes the next degree.
+    // BigDecimal(x) is the double's exact value, rounded as Python's round().
+    val total = BigDecimal(abs(value) * 60).setScale(4, RoundingMode.HALF_EVEN).toDouble()
+    val degrees = floor(total / 60).toInt()
+    val minutes = total - degrees * 60
+    return "$degrees°${String.format(Locale.ROOT, "%07.4f", minutes)}'${if (value >= 0) positive else negative}"
+}
 
 /** Horizontal distance (m) from the release to each ship position. */
 fun horizontalDistancesM(fix: Fix, lats: List<Double>, lons: List<Double>): List<Double> {

@@ -62,8 +62,8 @@ private fun Located(report: ResultReport) {
     SelectionContainer {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Metric("Latitude", report.latitude, Modifier.weight(1f))
-                Metric("Longitude", report.longitude, Modifier.weight(1f))
+                Metric("Latitude", report.latitude, Modifier.weight(1f), second = report.latitudeDm)
+                Metric("Longitude", report.longitude, Modifier.weight(1f), second = report.longitudeDm)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Metric(report.depthLabel, report.depth, Modifier.weight(1f))
@@ -112,13 +112,17 @@ private fun ExportButtons(report: ResultReport) {
     status?.let { NoticeCard(it.kind, it.text) }
 }
 
-/** A labelled value in a card, like Streamlit's st.metric. */
+/**
+ * A labelled value in a card, like Streamlit's st.metric, with an optional
+ * [second] form of it underneath (a position in degrees and minutes).
+ */
 @Composable
-private fun Metric(label: String, value: String, modifier: Modifier) {
+private fun Metric(label: String, value: String, modifier: Modifier, second: String? = null) {
     Card(modifier) {
         Column(Modifier.padding(12.dp)) {
             Text(label, style = MaterialTheme.typography.labelMedium)
             Text(value, style = MaterialTheme.typography.titleLarge)
+            second?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }
