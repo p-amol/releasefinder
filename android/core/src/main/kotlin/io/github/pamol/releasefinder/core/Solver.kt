@@ -555,7 +555,7 @@ data class GeometryWarning(
  * keeps the decimal point a point: the default locale would write 0,5 on a
  * phone set to German or French.
  */
-private fun fixed(x: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", x)
+fun fixed(x: Double, decimals: Int): String = String.format(Locale.ROOT, "%.${decimals}f", x)
 
 /**
  * Check how well the survey layout pins down the release.

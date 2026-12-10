@@ -42,7 +42,7 @@ fun parseDecimal(text: String): Double? = text.trim().takeIf { DECIMAL.matches(i
  * A number the way Python's f"{x:g}" shows it, for the usual cases: 95, not
  * 95.0; 4.76 as it is.
  */
-internal fun general(x: Double): String =
+fun general(x: Double): String =
     if (x == round(x) && abs(x) < 1e15) x.toLong().toString() else x.toString()
 
 /**

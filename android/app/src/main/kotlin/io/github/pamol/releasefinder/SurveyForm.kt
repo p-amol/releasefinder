@@ -59,6 +59,9 @@ data class SurveyForm(
     /** The rows that can be used, as numbers. */
     fun stations(): List<Station> = checkRows(table()).kept.map { it.value }
 
+    /** How many filled-in rows are left out. */
+    fun leftOutCount(): Int = checkRows(table()).problems.size
+
     /** Which rows are left out and why, or null if none are. Python: main(). */
     fun rowProblems(): String? {
         val problems = checkRows(table()).problems

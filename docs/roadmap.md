@@ -14,8 +14,9 @@ is used for the numbers.
   runs (#19), geodesy in Kotlin (#20), the solver's `locate()` agreeing with
   Python on every `testdata/` case (#22), then the error ellipse and
   geometry warnings (#23): the whole solver is ported. Reading survey CSV
-  files (#24), and the Survey tab with the file picker (3e-2); the Result
-  tab next.
+  files (#24), the Survey tab with the file picker (#26), and the Result
+  tab (3e-3): the phone app locates the release. App icon, then the map and
+  CSV export, next.
 
 The weaknesses are kept below as they were found, as the record of why the
 code is the way it is.

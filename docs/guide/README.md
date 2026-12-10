@@ -30,6 +30,7 @@ from the `python/` folder with `.venv/bin/python`.
 | 14 | [The solver in Kotlin, and proving it agrees](14-kotlin-solver.md) | `Solver.kt`: NumPy to plain arrays, `lstsq` to normal equations, the ellipse and warnings; the shared test cases; random seeds that are not random |
 | 15 | [Reading survey files in Kotlin](15-kotlin-survey-files.md) | `SurveyCsv.kt`: a CSV reader without pandas, row checks with the Python's messages, lambdas |
 | 16 | [The Survey tab: Compose state and the file picker](16-android-survey-tab.md) | State hoisting, `rememberSaveable` and process death, the system file picker, fitting a phone screen |
+| 17 | [The Result tab](17-android-result-tab.md) | Always the current survey (`remember(form)`), sealed outcomes, the Python app's numbers word for word |
 | – | [Glossary](glossary.md) | Short definitions of every term used |
 
 If you only have an hour, read chapters 1, 4 and 5.

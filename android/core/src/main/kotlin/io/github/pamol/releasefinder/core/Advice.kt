@@ -1,0 +1,50 @@
+/*
+ * Showing a fix: positions as text, and advice for the next survey. A port
+ * of format_lat, format_lon, horizontal_distances_m and radius_advice in
+ * python/src/releasefinder/app.py. See chapter 17 of the guide.
+ */
+package io.github.pamol.releasefinder.core
+
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.sqrt
+
+const val GOOD_RADIUS = 1.5 // survey radius, as a multiple of the depth, worth steaming to
+
+/** A latitude as 0.008671°S: six decimals (about 0.1 m) and a hemisphere letter. */
+fun formatLat(lat: Double): String = "${fixed(abs(lat), 6)}°${if (lat >= 0) "N" else "S"}"
+
+/** A longitude as 77.375983°E. */
+fun formatLon(lon: Double): String = "${fixed(abs(lon), 6)}°${if (lon >= 0) "E" else "W"}"
+
+/** Horizontal distance (m) from the release to each ship position. */
+fun horizontalDistancesM(fix: Fix, lats: List<Double>, lons: List<Double>): List<Double> {
+    val frame = LocalFrame(fix.lat, fix.lon)
+    return lats.zip(lons) { lat, lon ->
+        val (east, north) = frame.toLocal(lat, lon)
+        hypot(east, north)
+    }
+}
+
+/**
+ * A note for next time when the ships were mostly close to the release,
+ * or null. Uses the median ship distance, so one deliberate range from
+ * overhead does not set it off.
+ *
+ * A range error moves the position by about slant / horizontal distance
+ * times as much, sqrt(1 + (depth / distance)²): large when the ships stay
+ * close (see the Survey guidance).
+ */
+fun radiusAdvice(fix: Fix, lats: List<Double>, lons: List<Double>): String? {
+    val distances = horizontalDistancesM(fix, lats, lons).sorted()
+    val n = distances.size
+    val median = (distances[(n - 1) / 2] + distances[n / 2]) / 2
+    val ratio = median / fix.depthM
+    if (ratio >= GOOD_RADIUS) return null
+    val magnification = if (ratio > 0) sqrt(1 + 1 / (ratio * ratio)) else Double.POSITIVE_INFINITY
+    val good = sqrt(1 + 1 / (GOOD_RADIUS * GOOD_RADIUS))
+    return "The ships were typically ${fixed(ratio, 1)} times the depth from the release " +
+        "(horizontally), so each range error moved the position about " +
+        "${fixed(magnification, 1)} times as far. From ${general(GOOD_RADIUS)} times the depth or " +
+        "more it would be about ${fixed(good, 1)} times. See Survey guidance on the Survey tab."
+}
