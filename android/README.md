@@ -6,8 +6,8 @@ the [guide](../docs/guide/12-android-project.md) explains every file.
 
 ## What you need
 
-- **Android Studio** (it brings a JDK and installs the Android SDK), or the
-  SDK command-line tools and a JDK 17 or newer with its compiler (`javac`).
+- **Android Studio** (it installs the Android SDK), or the SDK command-line
+  tools.
 - SDK platform **37.2** (`platforms;android-37.2`). Android Studio installs
   it when you sync the project; from the terminal:
   `sdkmanager "platforms;android-37.2"`.
@@ -27,12 +27,9 @@ From the terminal, in this folder:
 ```
 
 The terminal build needs `ANDROID_HOME` (the SDK folder, usually
-`~/Android/Sdk`) and a full JDK in `JAVA_HOME`. Ubuntu's default Java is only
-a runtime, without `javac`; Android Studio's JDK works:
-
-```bash
-export JAVA_HOME=/snap/android-studio/current/jbr   # Android Studio from snap
-```
+`~/Android/Sdk`). No JDK needs installing: `gradle/gradle-daemon-jvm.properties`
+names the JDK Gradle runs on (25), and Gradle downloads it once into
+`~/.gradle/jdks` (a few hundred MB) if the computer has no matching JDK.
 
 ## Offline
 

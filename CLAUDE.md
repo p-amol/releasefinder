@@ -50,8 +50,8 @@ Python 3.10 and 3.13.
 
 ## Android (`android/`)
 
-Run from `android/` (needs `ANDROID_HOME` and a full JDK in `JAVA_HOME`, e.g.
-`/snap/android-studio/current/jbr`; Ubuntu's default Java has no `javac`):
+Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
+`gradle/gradle-daemon-jvm.properties`, downloaded once if missing):
 
 ```bash
 ./gradlew assembleDebug                         # build the debug APK

@@ -67,6 +67,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ### Changed
 
+- Android builds run on JDK 25, pinned in
+  `android/gradle/gradle-daemon-jvm.properties` and downloaded once by
+  Gradle if missing, so `./gradlew` no longer needs `JAVA_HOME` set.
+
 - The app needs Streamlit 1.65 or later (for those descriptions), and no
   longer uses the deprecated `use_container_width`.
 
