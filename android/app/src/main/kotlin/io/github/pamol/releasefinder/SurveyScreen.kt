@@ -58,6 +58,7 @@ fun SurveyTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        SurveyGuidance()
         Heading("Ship positions and ranges")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenCsv) { Text("Open CSV") }
