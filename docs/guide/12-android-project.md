@@ -34,13 +34,16 @@ android/
 │       ├── gradle-wrapper.jar         the wrapper program (small; downloads Gradle)
 │       └── gradle-wrapper.properties  which Gradle, and its SHA-256 checksum
 ├── gradlew, gradlew.bat       start the wrapper (Linux/macOS, Windows)
-└── app/                       the one module: the app itself
-    ├── build.gradle.kts       what the app is, Android versions, libraries
-    └── src/main/
-        ├── AndroidManifest.xml          what Android needs to know before running it
-        ├── kotlin/io/github/pamol/releasefinder/
-        │   └── MainActivity.kt          the code: one screen
-        └── res/values/strings.xml       text resources (the app's name)
+├── app/                       the app itself (screens, Android code)
+│   ├── build.gradle.kts       what the app is, Android versions, libraries
+│   └── src/main/
+│       ├── AndroidManifest.xml          what Android needs to know before running it
+│       ├── kotlin/io/github/pamol/releasefinder/
+│       │   └── MainActivity.kt          the code: one screen
+│       └── res/values/strings.xml       text resources (the app's name)
+└── core/                      the maths, plain Kotlin without Android (chapter 13)
+    ├── build.gradle.kts
+    └── src/main/kotlin/…/core/Geodesy.kt, src/test/kotlin/…/core/GeodesyTest.kt
 ```
 
 The `.kts` ending means the build files are written in **Kotlin script**, so

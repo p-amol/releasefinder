@@ -1,8 +1,14 @@
 # releasefinder for Android
 
-The Kotlin Android app (roadmap step 3). So far it is an empty project that
-builds and shows the app's name; the solver port comes next. Chapter 12 of
-the [guide](../docs/guide/12-android-project.md) explains every file.
+The Kotlin Android app (roadmap step 3). So far the app only shows its name;
+the maths is being ported into the `core` module (geodesy done, solver next).
+Chapters [12](../docs/guide/12-android-project.md) and
+[13](../docs/guide/13-kotlin-geodesy.md) of the guide explain the files.
+
+| Module | Contents |
+|---|---|
+| `app` | The Android app: screens and Android code. |
+| `core` | The maths in plain Kotlin, without Android, ported from `python/`. Its tests run on the computer. |
 
 ## What you need
 
@@ -24,6 +30,8 @@ From the terminal, in this folder:
 ```bash
 ./gradlew assembleDebug        # build app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug         # build and install on the connected phone or emulator
+./gradlew :core:test           # run the maths tests (seconds, no emulator)
+./gradlew build                # build everything, run all tests and Android Lint
 ```
 
 The terminal build needs `ANDROID_HOME` (the SDK folder, usually
