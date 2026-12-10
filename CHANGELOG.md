@@ -109,6 +109,9 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ### Fixed
 
+- A CSV row with an infinite value (`inf`, which pandas reads as a number)
+  was kept, and an infinite slant range then reached the solver. Such rows
+  are now skipped as "not a number".
 - A map that fails to draw no longer hides the results and the CSV export.
 - CSV rows that cannot be used are no longer dropped silently: the app lists
   each one by its line in the file with the reason (empty, not a number,

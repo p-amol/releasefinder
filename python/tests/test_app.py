@@ -82,6 +82,23 @@ def test_check_rows_gives_a_reason_for_each_skipped_row():
     ]
 
 
+def test_infinite_values_are_not_numbers():
+    """pandas reads "inf" as a number; an infinite range must not be kept."""
+    import pandas as pd
+
+    from releasefinder.app import check_rows
+
+    csv = b"Latitude,Longitude,Distance (km)\n0.01,77.36,inf\n0.01,-inf,4.76\n"
+    df = pd.read_csv(io.BytesIO(csv), skip_blank_lines=False)
+    kept, problems = check_rows(df)
+
+    assert kept.empty
+    assert problems == [
+        (0, "Distance (km) 'inf' is not a number"),
+        (1, "Longitude '-inf' is not a number"),
+    ]
+
+
 def test_long_problem_lists_are_cut_short():
     from releasefinder.app import SHOWN_PROBLEMS, describe_problems
 

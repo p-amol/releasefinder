@@ -207,6 +207,11 @@ The trick for "not a number" is `pd.to_numeric(..., errors="coerce")`: it
 turns anything it cannot read as a number into NaN ("not a number"). A cell
 that was filled in but became NaN must therefore hold text.
 
+One catch: pandas reads `inf` and `-inf` as numbers (infinity). An infinite
+slant range is positive, so it used to pass every check and reach the
+solver. `check_rows` therefore also calls a value that is not finite
+(`math.isfinite`) "not a number". The Kotlin port (chapter 15) found this.
+
 The same check runs in two places, and each names rows the way the user
 will look for them:
 
