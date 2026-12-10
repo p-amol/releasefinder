@@ -17,8 +17,7 @@ import kotlin.math.ln
 import kotlin.math.sqrt
 
 /**
- * Ports of python/tests/test_solver.py, same names in camelCase. The
- * geometry-warning tests follow with that feature.
+ * Ports of python/tests/test_solver.py, same names in camelCase.
  *
  * The helpers build surveys around a release we choose (known truth), with
  * ranges computed independently of the solver's local frame.
@@ -303,6 +302,102 @@ class SolverTest {
         }
     }
 
+    // --- Geometry warnings ------------------------------------------------------
+
+    private fun codes(fix: Fix, sigma: Double = 5.0) = geometryWarnings(fix, sigma).map { it.code }
+
+    @Test
+    fun noWarningsWhenShipsSurroundRelease() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, n = 4)
+        assertEquals(emptyList<String>(), codes(locate(s.lats, s.lons, s.ranges, depthM = 4000.0)))
+    }
+
+    @Test
+    fun bearingsPointFromReleaseToShips() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, bearingsDeg = listOf(10.0, 135.0, 300.0))
+        val fix = locate(s.lats, s.lons, s.ranges, depthM = 4000.0)
+        // survey() places ships with a rough 111 km per degree: about 0.2 deg out.
+        for ((expected, actual) in listOf(10.0, 135.0, 300.0).zip(fix.stationBearingsDeg)) {
+            assertEquals(expected, actual, 0.5)
+        }
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(
+        "45 90 135, one_sided", // one side, but a fair spread
+        "75 90 105, elongated one_sided", // one side, narrow spread
+    )
+    fun oneSidedAndElongated(bearings: String, expected: String) {
+        val s = survey(
+            30.0, 20.0, depthM = 4000.0, radiusM = 6000.0,
+            bearingsDeg = bearings.split(" ").map { it.toDouble() },
+        )
+        assertEquals(expected.split(" "), codes(locate(s.lats, s.lons, s.ranges, depthM = 4000.0)))
+    }
+
+    @Test
+    fun straightTrackWarnsOfMirror() {
+        val (s, _) = trackSurvey(30.0, 20.0, 4000.0, 3000.0, listOf(-4000.0, 0.0, 4000.0))
+        val warnings = geometryWarnings(locate(s.lats, s.lons, s.ranges, depthM = 4000.0), 5.0)
+        assertEquals("mirror", warnings[0].code)
+        assertTrue("6000 m away" in warnings[0].message, warnings[0].message)
+    }
+
+    /**
+     * Kotlin only: a phone set to German writes 0,5 for 0.5 unless the
+     * formatting says otherwise. (Python's f-strings ignore the locale.)
+     */
+    @Test
+    fun messagesIgnoreThePhonesLocale() {
+        val (s, _) = trackSurvey(30.0, 20.0, 4000.0, 3000.0, listOf(-4000.0, 0.0, 4000.0))
+        val fix = locate(s.lats, s.lons, s.ranges, depthM = 4000.0)
+        val saved = java.util.Locale.getDefault()
+        try {
+            java.util.Locale.setDefault(java.util.Locale.GERMANY)
+            val message = geometryWarnings(fix, 5.0)[0].message
+            assertTrue(Regex("""at -?\d+\.\d{6}, -?\d+\.\d{6} on""") in message, message)
+        } finally {
+            java.util.Locale.setDefault(saved)
+        }
+    }
+
+    /**
+     * Monte Carlo against known truth over slightly bent tracks: whenever
+     * there is no mirror warning the solver must have chosen the right side,
+     * and the warning must fire for the cases where it chose wrongly.
+     *
+     * 500 seeds per bend where Python has 100: with Kotlin's random numbers,
+     * seeds 0-99 happen not to catch a mirror threshold 5 times too lax
+     * (delta divided by sigma, not sigma²), and 0-499 do. Thresholds are
+     * Python's, times 5.
+     */
+    @Test
+    fun mirrorWarningIsTrustworthy() {
+        var quiet = 0
+        var quietWrong = 0
+        var wrong = 0
+        var wrongWarned = 0
+        for (bendM in listOf(5.0, 10.0, 20.0, 30.0, 50.0)) {
+            for (seed in 0L until 500L) {
+                val (s, frame) = trackSurvey(
+                    30.0, 20.0, 4000.0, 3000.0, listOf(-4000.0, 0.0, 4000.0), bendM, 5.0, seed,
+                )
+                val fix = locate(s.lats, s.lons, s.ranges, depthM = 4000.0)
+                val (east, north) = eastNorth(frame, fix)
+                val onWrongSide = hypot(east, north) > 1000
+                val warned = "mirror" in codes(fix)
+                if (!warned) quiet++
+                if (onWrongSide && !warned) quietWrong++
+                if (onWrongSide) wrong++
+                if (onWrongSide && warned) wrongWarned++
+            }
+        }
+        assertTrue(quiet > 750, "only $quiet unwarned") // the test means something
+        assertEquals(0, quietWrong)
+        assertTrue(wrong > 100, "only $wrong on the wrong side")
+        assertEquals(wrong, wrongWarned)
+    }
+
     // --- Hand-written linear algebra -----------------------------------------
 
     /**
@@ -377,6 +472,7 @@ class SolverTest {
         val expected = fixed.errorEllipse(5.0).semiMajorM
         assertEquals(expected, fitted.errorEllipse(5.0).semiMajorM, 0.01 * expected)
         assertTrue(fitted.depthSigmaM(5.0) < 5.0)
+        assertEquals(emptyList<String>(), codes(fitted))
     }
 
     /** Monte Carlo against known truth: the 95% depth interval holds ~95%. */
@@ -393,6 +489,14 @@ class SolverTest {
             if (abs(fix.depthM - 4000) <= 1.96 * fix.depthSigmaM(sigma)) inside++
         }
         assertTrue(inside.toDouble() / trials in 0.91..0.99, "$inside of $trials inside")
+    }
+
+    /** Ranges from a line depend only on (distance from line)² + depth². */
+    @Test
+    fun straightTrackCannotFitDepth() {
+        val (s, _) = trackSurvey(30.0, 20.0, 4000.0, 3000.0, listOf(-4000.0, -2000.0, 0.0, 2000.0, 4000.0))
+        val fix = locate(s.lats, s.lons, s.ranges, depthM = 4100.0, fitDepth = true)
+        assertTrue("depth_poor" in codes(fix))
     }
 
     // --- Fitting a sound-speed factor -----------------------------------------
@@ -436,6 +540,7 @@ class SolverTest {
         assertEquals(1.02, fix.soundSpeedFactor, 1e-6)
         assertEquals(4000.0, fix.depthM, 0.01)
         assertTrue(missM(fix, 30.0, 20.0) < 0.01)
+        assertEquals(emptyList<String>(), codes(fix))
     }
 
     /** Why the factor matters: a 2% error moves a one-sided fix by ~100 m. */
@@ -459,6 +564,15 @@ class SolverTest {
             locate(s.lats, s.lons, s.ranges, 4000.0).soundSpeedSigma(5.0)
         }
         assertTrue("sound speed was given, not fitted" in notFitted.message!!)
+    }
+
+    /** Every ship at one distance: deeper and slower change all ranges alike. */
+    @Test
+    fun singleCircleCannotSeparateDepthAndSoundSpeed() {
+        val s = rings(listOf(6000.0), factor = 1.02)
+        val fix = locate(s.lats, s.lons, s.ranges, 4000.0, fitDepth = true, fitSoundSpeed = true)
+        assertTrue("sound_speed_poor" in codes(fix))
+        assertTrue("depth_poor" in codes(fix))
     }
 
     /** Monte Carlo against known truth: the 95% interval holds ~95%. */

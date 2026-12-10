@@ -17,8 +17,7 @@ import kotlin.math.hypot
 /**
  * The solver on every shared case in testdata/, the same checks as
  * python/tests/test_shared_cases.py, so the two implementations agree. See
- * testdata/README.md for the format. (The geometry warnings, `expected.
- * warnings`, are checked once they are ported.)
+ * testdata/README.md for the format.
  */
 class SharedCasesTest {
 
@@ -98,6 +97,11 @@ class SharedCasesTest {
         }
         if ("sound_speed_factor" in exp) {
             assertEquals(exp.number("sound_speed_factor"), fix.soundSpeedFactor, 1e-6)
+        }
+        if ("warnings" in exp) {
+            val sigma = case.json["options"]?.jsonObject?.get("range_sigma_m")?.jsonPrimitive?.double ?: 5.0
+            val codes = geometryWarnings(fix, sigma).map { it.code }
+            assertEquals(exp.getValue("warnings").jsonArray.map { it.jsonPrimitive.content }.sorted(), codes.sorted())
         }
         if ("anchor_offset_m" in exp) {
             val offset = distanceM(fix, case.json.getValue("anchor_drop").jsonObject)

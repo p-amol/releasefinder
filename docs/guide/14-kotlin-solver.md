@@ -5,10 +5,10 @@
 This chapter covers what changed in translation, and how we know the two give
 the same answers. It assumes chapters 5 and 13.
 
-So far the port covers `locate()` and everything it calls (the first
-estimates, Levenberg–Marquardt, the mirror-image search, and the covariance
-matrix), the error ellipse, and the depth and sound-speed sigmas.
-`geometry_warnings()` follows in the next step.
+The port covers all of `solver.py`: `locate()` and everything it calls
+(the first estimates, Levenberg–Marquardt, the mirror-image search, and the
+covariance matrix), the error ellipse, the depth and sound-speed sigmas, and
+`geometryWarnings()`.
 
 ## From NumPy arrays to plain arrays
 
@@ -115,6 +115,39 @@ same claim, not copies of Python's results.
 To see that the Monte Carlo tests have teeth: forgetting to multiply by the
 range sigma in `Fix.sigma` (so every interval is computed for 1 m of noise
 instead of 5 m) fails exactly those four tests.
+
+## The geometry warnings
+
+`geometryWarnings(fix, rangeSigmaM)` is chapter 7's `geometry_warnings`,
+check for check, with the same four limits as `const val`s and the same
+codes (`"mirror"`, `"one_sided"`, …), because programs and the shared cases
+compare the codes. Two points of translation:
+
+- **Numbers in messages: `Locale.ROOT`.** Python's `f"{x:.0f}"` always
+  writes a decimal point. Kotlin's `"%.0f".format(x)` uses the phone's
+  language settings, so a phone set to German would say "30,123456" and a
+  position copied from the message would be wrong. The helper `fixed()`
+  formats with `Locale.ROOT`, which never changes, and the Kotlin-only test
+  `messagesIgnoreThePhonesLocale` switches the default to German to check.
+- **The bearing gaps** read almost like the Python:
+  `bearings.drop(1) + bearings.take(1)` is `bearings[1:] + bearings[:1]`,
+  and `zip(following) { a, b -> (b - a).mod(360.0) }` pairs and subtracts in
+  one step.
+
+The warning tests are the Python ones. `SharedCasesTest` now also compares
+each case's warning codes with `expected.warnings`, so both implementations
+must warn about the same surveys. (Two Python tests are not ported on their
+own, because the shared cases already cover them: the real survey's
+closeness to the prototype and its lack of warnings.)
+
+One test differs on purpose. Mutation checks (break the code on purpose, see
+that a test fails) found that dividing the mirror test's `delta` by σ instead
+of σ², a threshold 5 times too lax, passed every Kotlin test. Python's
+`test_mirror_warning_is_trustworthy` catches it, but only because of which
+random numbers its seeds happen to give; with Kotlin's numbers, seeds 0–99
+let it through, while 100–499 mostly catch it. So the Kotlin test runs
+500 seeds per bend, not 100 (still under a tenth of a second), with Python's
+thresholds scaled to match.
 
 ## The tests
 

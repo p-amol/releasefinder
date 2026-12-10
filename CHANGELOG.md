@@ -76,6 +76,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
 - `android/core`: the error ellipse (`Fix.errorEllipse`) and the depth and
   sound-speed uncertainties (`depthSigmaM`, `soundSpeedSigma`) in Kotlin,
   with the Python Monte Carlo tests that check them against known truth.
+- `android/core`: `geometryWarnings()` in Kotlin, with the same codes as
+  Python; the shared cases now check that both warn about the same surveys.
+  Numbers in the messages always use a decimal point, whatever the phone's
+  language.
 
 ### Changed
 
