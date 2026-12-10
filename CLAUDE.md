@@ -62,8 +62,9 @@ Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
 ```
 
 - `core/`: the maths, the CSV reading (`SurveyCsv.kt`), the advice
-  (`Advice.kt`, same messages as `app.py`) and the map's geometry
-  (`MapGeometry.kt`, from `plot.py`) in plain Kotlin (no Android),
+  (`Advice.kt`, same messages as `app.py`), the results export
+  (`Export.kt`) and the map's geometry (`MapGeometry.kt`, from `plot.py`)
+  in plain Kotlin (no Android),
   ported line by line from `python/`, with each Python test ported under
   the same name. Python's `%`
   is Kotlin's `mod()`, not `%`. Noisy tests use `java.util.SplittableRandom`,

@@ -101,6 +101,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   their range circles, the fix, the mirror-image fit and the anchor drop on
   a grid of round degrees, with a legend and the error ellipse enlarged.
   Drawn from the survey alone, so it works offline. Guide chapter 18.
+- Android app: Save CSV and Share CSV on the Result tab. The file has the
+  Streamlit app's export columns; saving uses Android's "save as" picker
+  (offline, no permission), sharing the Share sheet with a one-line summary
+  as the message. Guide chapter 19.
 
 ### Changed
 

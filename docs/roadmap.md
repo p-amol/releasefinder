@@ -15,8 +15,9 @@ is used for the numbers.
   Python on every `testdata/` case (#22), then the error ellipse and
   geometry warnings (#23): the whole solver is ported. Reading survey CSV
   files (#24), the Survey tab with the file picker (#26), and the Result
-  tab (#27): the phone app locates the release. It has an icon (#28) and
-  a map (3f-1); sharing the results as CSV next.
+  tab (#27): the phone app locates the release. It has an icon (#28), a
+  map (#29), and saves or shares the results as CSV (3f-2). Android CI
+  (3g) next.
 
 The weaknesses are kept below as they were found, as the record of why the
 code is the way it is.

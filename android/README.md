@@ -5,9 +5,9 @@ The Kotlin Android app (roadmap step 3). The maths is ported into the
 geometry warnings, reading survey CSV files, and the advice). The app has
 a Survey tab (ship table, depth, options, Open CSV, survey guidance) and a
 Result tab (position, uncertainty, warnings, advice, map, per-ship
-misfits); sharing the results as CSV comes next. Chapters
+misfits, Save CSV and Share CSV). Chapters
 [12](../docs/guide/12-android-project.md) to
-[18](../docs/guide/18-android-map.md) of the guide explain the files.
+[19](../docs/guide/19-android-save-share.md) of the guide explain the files.
 
 | Module | Contents |
 |---|---|
