@@ -117,6 +117,31 @@ requirement from `docs/roadmap.md`. You can check a built app:
 The only permission listed, `…DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION`, is
 added by AndroidX and is private to the app.
 
+### The app icon
+
+`android:icon="@mipmap/ic_launcher"` in the manifest names the icon. It
+shows an acoustic release on the seafloor sending sound rings upwards, on
+deep-sea blue. It is an **adaptive icon**
+(`res/mipmap-anydpi/ic_launcher.xml`), made of layers:
+
+- a **background** (`@color/ic_launcher_background`, in
+  `res/values/ic_launcher_background.xml`);
+- a **foreground** drawing (`res/drawable/ic_launcher_foreground.xml`);
+- a **monochrome** copy of the drawing, which Android 13 and later recolour
+  to match the wallpaper when the user chooses themed icons.
+
+Each layer is 108 × 108 units. The launcher cuts the icon to its own shape
+(circle, rounded square, …) and may move the layers slightly for effects, so
+everything that matters stays inside the central circle of radius 33 (the
+*safe zone*). The drawings are **vectors**: lines and shapes described as
+paths (`M` move, `A` arc, `h`/`v` horizontal and vertical lines), so one
+file is sharp at every screen density, and no PNGs at five sizes are
+needed. Adaptive icons exist since Android 8, the app's `minSdk`, so there
+is no old-style fallback either.
+
+To replace it with your own picture, Android Studio's **File → New → Image
+Asset** writes the same files from an image or a clip-art symbol.
+
 ### `MainActivity.kt`
 
 ```kotlin

@@ -95,6 +95,8 @@ All notable changes to `releasefinder` are documented in this file. The format i
   geometry warnings, advice and per-ship misfits, as in the Streamlit app;
   an incomplete survey lists what to fix. A Locate button on the Survey tab,
   and the survey guidance at its top. Guide chapter 17.
+- Android app: an icon (a release on the seafloor sending sound rings up),
+  as an adaptive icon with a monochrome layer for themed icons.
 
 ### Changed
 

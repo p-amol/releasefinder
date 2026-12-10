@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon, front layer: an acoustic release on the seafloor sending
+     sound rings up to the ship. Adaptive icons are 108 x 108 units, and
+     launchers cut them to their own shape: everything here stays inside the
+     central circle of radius 33 (the safe zone) around (54, 54). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Sound rings: arcs centred on the top of the release, radii 10, 17, 24. -->
+    <path
+        android:pathData="M45.34,49 A10,10 0 0,1 62.66,49 M39.28,45.5 A17,17 0 0,1 68.72,45.5 M33.22,42 A24,24 0 0,1 74.78,42"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- The release: an upright yellow cylinder, as many are painted. -->
+    <path
+        android:fillColor="#FFC845"
+        android:pathData="M49,59 a5,5 0 0,1 10,0 v15 h-10 z" />
+
+    <!-- The seafloor. -->
+    <path
+        android:fillColor="#E0C68A"
+        android:pathData="M31,74 h46 a1.5,1.5 0 0,1 0,3 h-46 a1.5,1.5 0 0,1 0,-3 z" />
+</vector>
