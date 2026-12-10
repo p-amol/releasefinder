@@ -182,6 +182,34 @@ The wrapper files were made with `gradle wrapper --gradle-version 9.9.3
 taken from `services.gradle.org`. To upgrade later, run the same command
 through the wrapper: `./gradlew wrapper --gradle-version <new> …`.
 
+## Which Java runs Gradle: `gradle-daemon-jvm.properties`
+
+Gradle itself is a Java program, so it needs a JDK to run on (and to compile
+with). Which one used to be whatever `JAVA_HOME` pointed to, so it differed
+from machine to machine. `gradle/gradle-daemon-jvm.properties` pins it, the
+same way the wrapper pins Gradle:
+
+```properties
+toolchainVersion=25
+toolchainUrl.LINUX.X86_64=https\://api.foojay.io/disco/v3.0/ids/…/redirect
+```
+
+- `toolchainVersion=25`: run Gradle on a JDK 25.
+- `toolchainUrl.<system>.<processor>`: where to download one if this
+  computer has none. foojay.io ("Friends of OpenJDK") is a catalogue of JDK
+  downloads; these links lead to Eclipse Temurin, a free, widely used JDK.
+
+Gradle first looks for a suitable JDK already installed. Ubuntu's default
+Java does not count (it has no compiler, see below), so on this computer
+Gradle downloaded Temurin 25.0.3 once into `~/.gradle/jdks/`. After that,
+`./gradlew` works in any shell without setting anything, and CI will use the
+same JDK.
+
+Android Studio wrote this file (Settings → Build, Execution, Deployment →
+Build Tools → Gradle → Gradle JDK); it can be regenerated with
+`./gradlew updateDaemonJvm --jvm-version=<n>`. The download happens at build
+time only: the app itself still needs no network.
+
 ## Building
 
 ```bash
@@ -199,8 +227,8 @@ Two things went wrong on the first build, and are worth knowing:
 
 1. *"Toolchain … does not provide the required capabilities:
    [JAVA_COMPILER]"*. Ubuntu's default Java is a runtime only, without
-   `javac`. Fix: set `JAVA_HOME` to a full JDK, such as Android Studio's
-   (`/snap/android-studio/current/jbr`). Android Studio does this itself.
+   `javac`. First fix: set `JAVA_HOME` to a full JDK, such as Android
+   Studio's. Now fixed for good by `gradle-daemon-jvm.properties` (above).
 2. *"Dependency … requires … compileSdk of at least 37.1"*. The newest
    Compose uses newer Android APIs than the platform the setup wizard
    installed (37.0). Fix: install platform 37.2 and compile against it.
