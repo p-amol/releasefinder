@@ -124,6 +124,34 @@ every pull request and every push to `main` that touches `python/` or
 A green tick on the pull request means all of that passed on a clean machine,
 not just on your laptop.
 
+### The Android workflow
+
+`.github/workflows/android.yml` does the same for the Android app, on every
+pull request and push to `main` that touches `android/`, `testdata/` or the
+workflow itself. It:
+
+1. starts a fresh Ubuntu machine and installs **JDK 25** (`setup-java`), the
+   JDK that `gradle/gradle-daemon-jvm.properties` names (chapter 12), so
+   Gradle finds it instead of downloading one;
+2. sets up Gradle (`gradle/actions/setup-gradle`). This **caches** Gradle's
+   downloads between runs, and **validates the wrapper**: it checks that
+   `gradle-wrapper.jar` in the repository is a genuine Gradle release, since
+   CI runs that file;
+3. installs Android platform 37.2, which the app compiles against. The
+   machine has the Android SDK, but not every platform;
+4. runs `./gradlew build`: it compiles, runs the `core` and `app` unit tests
+   (every `testdata/` case included) and Lint, and builds the debug APK;
+5. keeps the **debug APK** for 14 days as a download (an *artifact*) on the
+   run's page, and the test and Lint reports when something fails.
+
+A change to `testdata/` runs **both** workflows, so a new or changed case is
+checked against Python and Kotlin at once.
+
+To install a CI-built app on your phone, open the run (the green tick, then
+**Details**, then **Summary**), download `releasefinder-debug-apk`, unzip it,
+and install `app-debug.apk` (`adb install app-debug.apk`, or open the file
+on the phone and allow installing from that source).
+
 ## Git: how changes are made
 
 ### Branches

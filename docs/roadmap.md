@@ -4,20 +4,20 @@ Findings from a review of the prototype method (December 2026), and the plan
 that follows from them. The example survey (`testdata/example_equator.json`)
 is used for the numbers.
 
-## Status (2026-12-09)
+## Status (2026-12-10)
 
 - **Step 1, the new solver: done** (pull requests #1–#5, shared test cases
   #8).
 - **Step 2, the app: done** (#9–#12). Every weakness listed below is fixed;
   each says where.
-- **Step 3, the Android app: started.** An empty project that builds and
+- **Step 3, the Android app: done.** An empty project that builds and
   runs (#19), geodesy in Kotlin (#20), the solver's `locate()` agreeing with
   Python on every `testdata/` case (#22), then the error ellipse and
   geometry warnings (#23): the whole solver is ported. Reading survey CSV
   files (#24), the Survey tab with the file picker (#26), and the Result
   tab (#27): the phone app locates the release. It has an icon (#28), a
-  map (#29), and saves or shares the results as CSV (3f-2). Android CI
-  (3g) next.
+  map (#29), and saves or shares the results as CSV (#30). CI builds,
+  tests and Lints it on every Android pull request (3g).
 
 The weaknesses are kept below as they were found, as the record of why the
 code is the way it is.
@@ -119,9 +119,9 @@ without it. Installing the app before sailing may use the internet.
    - Validate against the shared `testdata/` cases, adding synthetic cases
      with known truth.
 2. **App fixes:** items 7–11 above, and survey guidance in the app: done.
-3. **Android app (Kotlin)** in `android/` (next): port the solver (no libraries
+3. **Android app (Kotlin)** in `android/`: port the solver (no libraries
    needed), offline plot on a latitude/longitude grid, system file picker and
-   share for CSV, tests that run the same `testdata/` cases.
+   share for CSV, tests that run the same `testdata/` cases: done.
 
 ## Future ideas (not scheduled)
 
