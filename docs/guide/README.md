@@ -25,6 +25,7 @@ from the `python/` folder with `.venv/bin/python`.
 | 9 | [The app](09-the-app.md) | `app.py`, `plot.py`, `__main__.py`: how the Streamlit app works |
 | 10 | [Tests](10-tests.md) | How the code is tested, and why "known truth" matters |
 | 11 | [Tooling and workflow](11-tooling-and-workflow.md) | Packaging, ruff, CI, git branches, commits and pull requests |
+| 12 | [The Android project](12-android-project.md) | `android/`: Gradle, the SDK, the build files, the manifest and a first Compose screen |
 | – | [Glossary](glossary.md) | Short definitions of every term used |
 
 If you only have an hour, read chapters 1, 4 and 5.

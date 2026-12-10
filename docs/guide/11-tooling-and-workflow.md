@@ -12,7 +12,7 @@ releasefinder/
 │   ├── pyproject.toml     package description and tool settings
 │   ├── src/releasefinder/ the code
 │   └── tests/             the tests
-├── android/           the Kotlin Android app (planned)
+├── android/           the Kotlin Android app (in progress; chapter 12)
 ├── testdata/          survey cases shared by the Python and Kotlin tests
 ├── docs/              roadmap and this guide
 ├── .github/workflows/ automatic checks on GitHub (CI)
