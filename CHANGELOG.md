@@ -90,6 +90,11 @@ All notable changes to `releasefinder` are documented in this file. The format i
   as in the Streamlit app, with its messages. What is typed survives the
   phone turning and Android closing the app in the background. A **Result**
   tab follows in the next step. Guide chapter 16.
+- Android app: a **Result** tab with the release position for the survey as
+  it is now (copyable), depth, RMS misfit, anchor distance, error ellipse,
+  geometry warnings, advice and per-ship misfits, as in the Streamlit app;
+  an incomplete survey lists what to fix. A Locate button on the Survey tab,
+  and the survey guidance at its top. Guide chapter 17.
 
 ### Changed
 
