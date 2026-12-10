@@ -1,7 +1,7 @@
 # releasefinder
 
 Locates an acoustic release on the seafloor from ship slant ranges. Python is
-the tested reference implementation; a Kotlin Android app (`android/`, planned)
+the tested reference implementation; a Kotlin Android app (`android/`, in progress)
 must agree with it on the shared cases in `testdata/`. The plan and known
 weaknesses are in `docs/roadmap.md`.
 
@@ -47,6 +47,20 @@ Python 3.10 and 3.13.
   checks this.
 - Test new maths against synthetic surveys with known truth (see
   `tests/test_solver.py::survey`), not only against regression values.
+
+## Android (`android/`)
+
+Run from `android/` (needs `ANDROID_HOME` and a full JDK in `JAVA_HOME`, e.g.
+`/snap/android-studio/current/jbr`; Ubuntu's default Java has no `javac`):
+
+```bash
+./gradlew assembleDebug                         # build the debug APK
+./gradlew installDebug                          # install on phone/emulator
+```
+
+- Versions live only in `gradle/libs.versions.toml`; use stable releases.
+- No `INTERNET` permission in the manifest: the app must work offline.
+- The solver port must stay library-free and follow `solver.py` line by line.
 
 ## Shared test data (`testdata/`)
 

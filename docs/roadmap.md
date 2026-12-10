@@ -10,7 +10,8 @@ is used for the numbers.
   #8).
 - **Step 2, the app: done** (#9–#12). Every weakness listed below is fixed;
   each says where.
-- **Step 3, the Android app: next.**
+- **Step 3, the Android app: started.** An empty project that builds and
+  runs (3b); the solver port is next.
 
 The weaknesses are kept below as they were found, as the record of why the
 code is the way it is.

@@ -60,6 +60,11 @@ All notable changes to `releasefinder` are documented in this file. The format i
   readers (`alt=`), saying what each shows: for example where the range
   circles cross, or the largest misfit.
 
+- `android/`: an empty Kotlin Android project (Gradle 9.9.3 wrapper with a
+  pinned checksum, Android Gradle Plugin 9.5.3, Kotlin 2.5.0, Jetpack
+  Compose) that builds and shows the app's name, for Android 8.0 and later.
+  It has no internet permission. Guide chapter 12 explains every file.
+
 ### Changed
 
 - The app needs Streamlit 1.65 or later (for those descriptions), and no
