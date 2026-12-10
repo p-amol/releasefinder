@@ -44,7 +44,7 @@ import androidx.compose.ui.unit.dp
 fun SurveyTab(
     form: SurveyForm,
     onChange: (SurveyForm) -> Unit,
-    onOpenCsv: (() -> Unit)?, // null: no Open CSV button
+    onOpenCsv: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -57,7 +57,7 @@ fun SurveyTab(
     ) {
         Heading("Ship positions and ranges")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onOpenCsv != null) OutlinedButton(onClick = onOpenCsv) { Text("Open CSV") }
+            OutlinedButton(onClick = onOpenCsv) { Text("Open CSV") }
             OutlinedButton(onClick = {
                 val example = SurveyForm.example()
                 onChange(form.copy(rows = example.rows, depthM = example.depthM, notices = emptyList()))

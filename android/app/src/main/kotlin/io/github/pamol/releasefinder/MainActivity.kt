@@ -2,8 +2,10 @@ package io.github.pamol.releasefinder
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -23,6 +25,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
@@ -56,6 +59,13 @@ fun ReleaseFinderApp() {
     var form by rememberSaveable(stateSaver = SurveyFormSaver) { mutableStateOf(SurveyForm.example()) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
 
+    // Opens Android's file picker; the lambda runs with the picked file's
+    // address when the user comes back (null if they cancelled).
+    val resolver = LocalContext.current.contentResolver
+    val openCsv = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) form = form.withFile(openSurveyFile(resolver, uri))
+    }
+
     Scaffold(
         topBar = {
             PrimaryTabRow(selectedTabIndex = tab, modifier = Modifier.statusBarsPadding()) {
@@ -66,7 +76,7 @@ fun ReleaseFinderApp() {
     ) { innerPadding ->
         val content = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         when (tab) {
-            0 -> SurveyTab(form, onChange = { form = it }, onOpenCsv = null, modifier = content)
+            0 -> SurveyTab(form, onChange = { form = it }, onOpenCsv = { openCsv.launch(CSV_TYPES) }, modifier = content)
             else -> ResultPlaceholder(form, content)
         }
     }
