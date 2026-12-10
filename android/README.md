@@ -1,11 +1,11 @@
 # releasefinder for Android
 
 The Kotlin Android app (roadmap step 3). So far the app only shows its name;
-the maths is ported into the `core` module (geodesy and the whole solver,
-including the error ellipse and geometry warnings); the screens are next.
-Chapters [12](../docs/guide/12-android-project.md),
-[13](../docs/guide/13-kotlin-geodesy.md) and
-[14](../docs/guide/14-kotlin-solver.md) of the guide explain the files.
+the maths is ported into the `core` module (geodesy, the whole solver
+including the error ellipse and geometry warnings, and reading survey CSV
+files); the screens are next. Chapters
+[12](../docs/guide/12-android-project.md) to
+[15](../docs/guide/15-kotlin-survey-files.md) of the guide explain the files.
 
 | Module | Contents |
 |---|---|

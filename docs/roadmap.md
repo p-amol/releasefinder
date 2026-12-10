@@ -13,7 +13,8 @@ is used for the numbers.
 - **Step 3, the Android app: started.** An empty project that builds and
   runs (#19), geodesy in Kotlin (#20), the solver's `locate()` agreeing with
   Python on every `testdata/` case (#22), then the error ellipse and
-  geometry warnings (3d): the whole solver is ported. Screens next.
+  geometry warnings (#23): the whole solver is ported. Reading survey CSV
+  files (3e-1); screens next.
 
 The weaknesses are kept below as they were found, as the record of why the
 code is the way it is.
