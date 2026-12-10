@@ -105,6 +105,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   Streamlit app's export columns; saving uses Android's "save as" picker
   (offline, no permission), sharing the Share sheet with a one-line summary
   as the message. Guide chapter 19.
+- CI workflow for the Android app (`android.yml`): builds it, runs the unit
+  tests (every `testdata/` case included) and Lint on every pull request
+  that touches `android/` or `testdata/`, and keeps the debug APK to
+  download.
 
 - Positions can be entered in degrees and minutes as well as decimal
   degrees, in the same cell: `12 34.567` (a space between degrees and

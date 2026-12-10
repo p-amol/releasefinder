@@ -77,6 +77,8 @@ Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
   death.
 - Versions live only in `gradle/libs.versions.toml`; use stable releases.
 - No `INTERNET` permission in the manifest: the app must work offline.
+- CI (`.github/workflows/android.yml`) runs `./gradlew build` on JDK 25 with
+  platform 37.2; raising `compileSdk` means changing that install step too.
 - The solver port must stay library-free and follow `solver.py` line by line.
 
 ## Shared test data (`testdata/`)

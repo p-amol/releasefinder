@@ -1,0 +1,59 @@
+name: Android
+
+# Runs when the Android app, the shared test cases or this file change.
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", "testdata/**", ".github/workflows/android.yml"]
+  pull_request:
+    paths: ["android/**", "testdata/**", ".github/workflows/android.yml"]
+
+defaults:
+  run:
+    working-directory: android
+
+jobs:
+  build:
+    name: Build, test & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # JDK 25, the one gradle/gradle-daemon-jvm.properties names, so Gradle
+      # finds it here instead of downloading it.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      # Caches Gradle's downloads between runs, and checks that
+      # gradle-wrapper.jar is a genuine Gradle release.
+      - uses: gradle/actions/setup-gradle@v6
+
+      # The runner has the Android SDK, but not necessarily the platform
+      # the app compiles against (compileSdk 37.2).
+      - name: Install Android platform 37.2
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.2" > /dev/null
+
+      # Compiles everything, runs the core and app unit tests (including
+      # every testdata/ case) and Android Lint, and builds the debug APK.
+      - name: Build
+        run: ./gradlew build
+
+      # The debug APK, to install on a phone without building it yourself.
+      - name: Keep the debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: releasefinder-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
+      # When something fails, the test and Lint reports say what.
+      - name: Keep the reports
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: reports
+          path: |
+            android/*/build/reports/
+            android/*/build/test-results/
