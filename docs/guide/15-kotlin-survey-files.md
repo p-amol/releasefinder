@@ -85,10 +85,10 @@ or a little friendlier. The tests marked "Kotlin only" pin each one down.
 - **Numbers must look like numbers.** `parseDecimal` accepts what people
   write (`4.76`, `-0.5`, `.5`, `1e3`) and nothing else. Kotlin's own
   `toDouble()` would also accept `NaN`, `Infinity`, hexadecimal `0x1p3` and
-  Java's `1d`. pandas accepts `inf`, so **the Python app keeps a row with a
-  slant range of `inf`** (it is positive), and the solver then fails. In
-  Kotlin that row is skipped: "Distance (km) 'inf' is not a number". The
-  Python should be fixed to match (a separate change).
+  Java's `1d`. pandas accepts `inf`, so **the Python app kept a row with a
+  slant range of `inf`** (it is positive), and the solver then failed. In
+  Kotlin that row is skipped: "Distance (km) 'inf' is not a number". Porting
+  found the bug; pull request #25 fixed the Python to give the same message.
 - **Spaces around headers and numbers are ignored** (` Latitude `, ` 0.01 `),
   as spreadsheets sometimes write them.
 - **A row with more fields than the header** makes pandas refuse the whole
