@@ -4,10 +4,10 @@ The Kotlin Android app (roadmap step 3). The maths is ported into the
 `core` module (geodesy, the whole solver including the error ellipse and
 geometry warnings, reading survey CSV files, and the advice). The app has
 a Survey tab (ship table, depth, options, Open CSV, survey guidance) and a
-Result tab (position, uncertainty, warnings, advice, per-ship misfits); the
-map and CSV export come next. Chapters
+Result tab (position, uncertainty, warnings, advice, map, per-ship
+misfits); sharing the results as CSV comes next. Chapters
 [12](../docs/guide/12-android-project.md) to
-[17](../docs/guide/17-android-result-tab.md) of the guide explain the files.
+[18](../docs/guide/18-android-map.md) of the guide explain the files.
 
 | Module | Contents |
 |---|---|
