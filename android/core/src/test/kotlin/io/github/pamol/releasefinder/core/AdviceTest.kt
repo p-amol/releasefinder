@@ -4,33 +4,14 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
-import kotlin.math.cos
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 /** Ports of the advice tests in python/tests/test_app.py, and of the formatting. */
 class AdviceTest {
 
-    /**
-     * A fix from ships spread evenly round a release at 0°N 77.36°E, at the
-     * given horizontal distances (as multiples of the depth), with exact
-     * ranges. Python: ring_fix().
-     */
-    private fun ringFix(radiusRatios: List<Double>, depthM: Double = 4744.0): Triple<Fix, List<Double>, List<Double>> {
-        val frame = LocalFrame(0.0, 77.36)
-        val release = geodeticToEcef(0.0, 77.36, -depthM)
-        val lats = mutableListOf<Double>()
-        val lons = mutableListOf<Double>()
-        val ranges = mutableListOf<Double>()
-        for ((i, ratio) in radiusRatios.withIndex()) {
-            val bearing = Math.toRadians(360.0 * i / radiusRatios.size)
-            val ship = frame.toGeographic(ratio * depthM * sin(bearing), ratio * depthM * cos(bearing))
-            val s = geodeticToEcef(ship.lat, ship.lon)
-            lats += ship.lat
-            lons += ship.lon
-            ranges += sqrt((s.x - release.x).let { it * it } + (s.y - release.y).let { it * it } + (s.z - release.z).let { it * it })
-        }
-        return Triple(locate(lats, lons, ranges, depthM), lats, lons)
+    /** A fix from an exact ring survey. Python: ring_fix(). */
+    private fun ringFix(radiusRatios: List<Double>): Triple<Fix, List<Double>, List<Double>> {
+        val s = exactRing(radiusRatios)
+        return Triple(locate(s.lats, s.lons, s.rangesM, 4744.0), s.lats, s.lons)
     }
 
     @Test
