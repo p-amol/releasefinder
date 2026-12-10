@@ -195,17 +195,20 @@ be used:
 | Problem | Example message |
 |---|---|
 | empty cell | `Longitude is empty` |
-| not a number | `Latitude 'north' is not a number` |
+| not a position | `Latitude 'north' is not a position (write 12.5761 or 12 34.567)` |
+| minutes too large | `Latitude '45 61' has 61 minutes; minutes must be below 60` |
 | off the globe | `Latitude 95 is outside -90 to 90` |
+| range not a number | `Distance (km) 'x' is not a number` |
 | range not positive | `Distance (km) -1 is not positive` |
 
 It returns the usable rows (with the columns converted to numbers) and a
 list of `(index, reason)` pairs. A completely empty row is not a problem,
 only a blank line, so it is dropped without comment.
 
-The trick for "not a number" is `pd.to_numeric(..., errors="coerce")`: it
-turns anything it cannot read as a number into NaN ("not a number"). A cell
-that was filled in but became NaN must therefore hold text.
+Positions are read by `parse_coordinate` (next section). For the slant range
+the trick is `pd.to_numeric(..., errors="coerce")`: it turns anything it
+cannot read as a number into NaN ("not a number"). A cell that was filled in
+but became NaN must therefore hold text.
 
 One catch: pandas reads `inf` and `-inf` as numbers (infinity). An infinite
 slant range is positive, so it used to pass every check and reach the
@@ -227,6 +230,51 @@ will look for them:
 more", so a badly broken file does not fill the screen. If no row at all is
 usable, the app reports an error and keeps the data it had, instead of
 pretending the file loaded.
+
+## Positions in two formats
+
+GPS units and ship logs usually show positions in **degrees and minutes**
+(12°34.567'N), while software usually wants **decimal degrees** (12.576117).
+Converting by hand at sea invites mistakes, so the app takes either, in the
+same cell, the table and CSV files alike:
+
+| Written | Means |
+|---|---|
+| `12.576117` | decimal degrees |
+| `12 34.567` | 12 degrees and 34.567 minutes = 12 + 34.567/60 = 12.576117 |
+| `-12 34.567` | the same, south (or west, for a longitude) |
+
+The rule is simple: **a space separates degrees from minutes**. No space
+means decimal degrees. There is no degree sign, because the phone app's
+number keypad has none, but it has a space and a minus key; both apps take
+the same text, so a file works in either. Minutes must be below 60, and the
+degrees must be whole (`12.5 30` is refused: is it 12.5° and 30', or a
+typing slip?).
+
+`parse_coordinate(raw)` tries the two patterns (regular expressions, see
+`DEGREES_MINUTES` and `DECIMAL`) and returns the value, or a reason that
+completes the message ("… is not a position (write 12.5761 or 12 34.567)").
+
+**The sign belongs to the whole value.** `-0 30` is half a degree south. A
+program that takes the sign from the degrees as a number gets it wrong,
+because −0 is just 0, and the position jumps to the northern hemisphere.
+Near the equator or the Greenwich meridian this is a real risk, and the
+example survey has exactly such positions (`-0 00.52026`). A mutation check
+(taking the sign from the degrees) fails three tests.
+
+To keep what the user wrote, the table's position columns are now **text
+columns**, and `read_survey_csv` reads positions as text (`dtype=str`), so a
+loaded file shows `12 34.567` as written, and decimal degrees keep their
+digits (`0.020340`, not `0.02034`). The result shows the fix in both
+formats: decimal degrees in the large figures, and under them
+`In degrees and minutes: 0°00.2170'N, 77°21.7668'E`, four decimals of a
+minute (about 0.2 m), as precise as six decimals of a degree. The minutes are
+rounded before the degrees are split off, so 10.9999999° shows as
+`11°00.0000'N`, not `10°60.0000'N`.
+
+`testdata/example_equator_degmin.csv` is the example survey written in
+degrees and minutes; both apps' tests read it and must find the same fix as
+`example_equator.json`.
 
 ## Descriptions for screen readers
 
