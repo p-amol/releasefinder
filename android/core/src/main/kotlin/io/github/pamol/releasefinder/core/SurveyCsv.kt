@@ -38,6 +38,38 @@ private val DECIMAL = Regex("""[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
 /** The number in [text], or null if it is not a plain decimal number. */
 fun parseDecimal(text: String): Double? = text.trim().takeIf { DECIMAL.matches(it) }?.toDouble()
 
+// Positions are written in decimal degrees (12.576117) or in degrees and
+// minutes separated by a space (12 34.567), as GPS units show them but
+// without the degree sign, which a phone's number keypad lacks. A minus sign
+// means south or west in both.
+private val DEGREES_MINUTES = Regex("""([+-]?)(\d+)\s+(\d+\.?\d*|\.\d+)""")
+private const val POSITION_HINT = "write 12.5761 or 12 34.567"
+
+/**
+ * A latitude or longitude read from text: its [value] in decimal degrees,
+ * or null and the [reason] it is not a position, which completes a sentence
+ * that starts with the column name.
+ */
+data class Coordinate(val value: Double?, val reason: String?)
+
+/** A latitude or longitude in either format. Python: parse_coordinate(). */
+fun parseCoordinate(raw: String): Coordinate {
+    val text = raw.trim()
+    DEGREES_MINUTES.matchEntire(text)?.let { match ->
+        val (sign, degrees, minutesText) = match.destructured
+        val minutes = minutesText.toDouble()
+        if (minutes >= 60) {
+            return Coordinate(null, "'$text' has ${general(minutes)} minutes; minutes must be below 60")
+        }
+        // The sign belongs to the whole value: -0 30 is half a degree south,
+        // although the degrees, -0, are just 0.
+        val value = degrees.toInt() + minutes / 60
+        return Coordinate(if (sign == "-") -value else value, null)
+    }
+    parseDecimal(text)?.let { return Coordinate(it, null) }
+    return Coordinate(null, "'$text' is not a position ($POSITION_HINT)")
+}
+
 /**
  * A number the way Python's f"{x:g}" shows it, for the usual cases: 95, not
  * 95.0; 4.76 as it is.
@@ -49,10 +81,10 @@ fun general(x: Double): String =
  * Split a table into usable rows and the reasons the other rows are not.
  *
  * Each row maps column names to the text in that cell (a missing column is
- * an empty cell). A row is usable when Latitude, Longitude and
- * Distance (km) are all numbers, the position is on the globe and the range
- * is positive. Rows that are entirely empty (blank lines) are dropped
- * without comment.
+ * an empty cell). A row is usable when Latitude and Longitude are positions
+ * (decimal degrees or degrees and minutes, see [parseCoordinate]) on the
+ * globe and Distance (km) is a positive number. Rows that are entirely
+ * empty (blank lines) are dropped without comment.
  */
 fun checkRows(rows: List<Map<String, String>>): CheckedRows {
     val kept = mutableListOf<IndexedValue<Station>>()
@@ -63,20 +95,32 @@ fun checkRows(rows: List<Map<String, String>>): CheckedRows {
         val numbers = mutableMapOf<String, Double>()
         for (column in COLUMNS) {
             val raw = row[column].orEmpty()
-            val value = parseDecimal(raw)
             if (raw.isBlank()) {
                 reasons += "$column is empty"
-            } else if (value == null) {
-                reasons += "$column '${raw.trim()}' is not a number"
-            } else if (column in LIMITS) {
+                continue
+            }
+            val value: Double
+            if (column in LIMITS) {
+                val coordinate = parseCoordinate(raw)
+                if (coordinate.value == null) {
+                    reasons += "$column ${coordinate.reason}"
+                    continue
+                }
+                value = coordinate.value
                 val (lo, hi) = LIMITS.getValue(column)
                 if (value !in lo..hi) {
                     reasons += "$column ${general(value)} is outside ${general(lo)} to ${general(hi)}"
                 }
-            } else if (value <= 0) {
-                reasons += "$column ${general(value)} is not positive"
+            } else {
+                val number = parseDecimal(raw)
+                if (number == null) {
+                    reasons += "$column '${raw.trim()}' is not a number"
+                    continue
+                }
+                value = number
+                if (value <= 0) reasons += "$column ${general(value)} is not positive"
             }
-            if (value != null) numbers[column] = value
+            numbers[column] = value
         }
         if (reasons.isNotEmpty()) {
             problems += RowProblem(index, reasons.joinToString("; "))
@@ -163,14 +207,17 @@ fun parseCsv(text: String): List<CsvRecord> {
 
 /**
  * What reading a survey file gave: the usable [stations] (null if there are
- * none, or the file cannot be used), [warnings] and [errors] to show, and
- * the release depth from an earlier-version file's per-row depth column.
+ * none, or the file cannot be used), [warnings] and [errors] to show, the
+ * release depth from an earlier-version file's per-row depth column, and
+ * the usable rows' [texts] as written in the file (latitude, longitude,
+ * range), so a position in degrees and minutes is shown as it was written.
  */
 class SurveyFile(
     val stations: List<Station>?,
     val warnings: List<String> = emptyList(),
     val errors: List<String> = emptyList(),
     val oldDepthM: Double? = null,
+    val texts: List<List<String>> = emptyList(),
 )
 
 /**
@@ -217,7 +264,8 @@ fun readSurveyCsv(text: String, name: String): SurveyFile {
         return SurveyFile(null, warnings, listOf("No usable rows in $name."))
     }
     val oldDepthM = depthFromOldColumn(checked.kept.map { rows[it.index] })
-    return SurveyFile(checked.kept.map { it.value }, warnings, oldDepthM = oldDepthM)
+    val texts = checked.kept.map { kept -> COLUMNS.map { rows[kept.index].getValue(it).trim() } }
+    return SurveyFile(checked.kept.map { it.value }, warnings, oldDepthM = oldDepthM, texts = texts)
 }
 
 /**

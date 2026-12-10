@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.CsvSource
 import java.io.File
 
 /**
@@ -55,7 +57,7 @@ class SurveyCsvTest {
             listOf(
                 RowProblem(1, "Latitude 95 is outside -90 to 90"),
                 RowProblem(3, "Longitude is empty"),
-                RowProblem(4, "Latitude 'north' is not a number"),
+                RowProblem(4, "Latitude 'north' is not a position (write 12.5761 or 12 34.567)"),
                 RowProblem(5, "Longitude 200 is outside -180 to 180; Distance (km) -1 is not positive"),
             ),
             checked.problems,
@@ -164,5 +166,86 @@ class SurveyCsvTest {
         }
         assertEquals(stations, loadExampleData())
         assertEquals(case.getValue("depth_km").jsonPrimitive.double * 1000, EXAMPLE_DEPTH_M, 1e-9)
+    }
+
+    // --- Positions in degrees and minutes (Python: test_app.py) ---------------
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @CsvSource(
+        delimiter = '|',
+        value = [
+            "12.576117 | 12.576117", // decimal degrees
+            "12 34.567 | 12.5761166666666667", // degrees and minutes
+            "-12 34.567 | -12.5761166666666667", // minus: south or west
+            "-0 30 | -0.5", // the sign of -0 degrees is not lost
+            "'  7   05.5 ' | 7.0916666666666667", // any spaces
+            "+3 0 | 3.0",
+            "12 .5 | 12.0083333333333333",
+        ],
+    )
+    fun parseCoordinateReadsBothFormats(text: String, expected: Double) {
+        val coordinate = parseCoordinate(text)
+        assertNull(coordinate.reason)
+        assertEquals(expected, coordinate.value!!, 1e-12)
+    }
+
+    @ParameterizedTest(name = "\"{0}\"")
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '"', // the texts and reasons contain apostrophes
+        value = [
+            "12 75 | '12 75' has 75 minutes; minutes must be below 60",
+            "12 60 | '12 60' has 60 minutes; minutes must be below 60",
+            "12.5 30 | '12.5 30' is not a position", // degrees must be whole
+            "12°34.567'N | is not a position", // no symbols (phone keypads)
+            "12 34 56 | is not a position", // no seconds
+            "12 -3 | is not a position",
+            "north | is not a position (write 12.5761 or 12 34.567)",
+        ],
+    )
+    fun parseCoordinateExplainsWhatItCannotRead(text: String, reason: String) {
+        val coordinate = parseCoordinate(text)
+        assertNull(coordinate.value)
+        assertTrue(reason in coordinate.reason!!, coordinate.reason)
+    }
+
+    @Test
+    fun checkRowsReadsDegreesAndMinutes() {
+        val checked = checkRows(
+            listOf(
+                row("-0 00.52026", "77 22.55898", "5.139"),
+                row("0.01", "77 21.6", "5.0"),
+                row("45 61", "77 21.6", "5.0"),
+            ),
+        )
+        assertEquals(-0.008671, checked.kept[0].value.lat, 1e-12)
+        assertEquals(77.375983, checked.kept[0].value.lon, 1e-12)
+        assertEquals(77.36, checked.kept[1].value.lon, 1e-12)
+        assertEquals(listOf(RowProblem(2, "Latitude '45 61' has 61 minutes; minutes must be below 60")), checked.problems)
+    }
+
+    /**
+     * testdata/example_equator_degmin.csv is example_equator.json written in
+     * degrees and minutes: the file keeps its text, and the fix is the
+     * example's. Python: test_a_degree_minute_csv_keeps_its_text and
+     * test_degree_minute_csv_gives_the_example_fix.
+     */
+    @Test
+    fun aDegreeMinuteCsvKeepsItsTextAndGivesTheExampleFix() {
+        val dir = File(System.getProperty("testdata.dir") ?: error("testdata.dir is not set"))
+        val read = readSurveyCsv(File(dir, "example_equator_degmin.csv").readText(), "degmin.csv")
+        assertEquals(emptyList<String>(), read.warnings + read.errors)
+        assertEquals(listOf("-0 00.52026", "-0 00.69540", "0 01.22040"), read.texts.map { it[0] })
+
+        val case = Json.parseToJsonElement(File(dir, "example_equator.json").readText()).jsonObject
+        val stations = read.stations!!
+        val fix = locate(
+            stations.map { it.lat }, stations.map { it.lon }, stations.map { it.slantRangeKm * 1000 },
+            case.getValue("depth_km").jsonPrimitive.double * 1000,
+        )
+        val expected = case.getValue("expected").jsonObject
+        val (east, north) = LocalFrame(fix.lat, fix.lon)
+            .toLocal(expected.getValue("lat").jsonPrimitive.double, expected.getValue("lon").jsonPrimitive.double)
+        assertTrue(kotlin.math.hypot(east, north) < expected.getValue("tolerance_m").jsonPrimitive.double)
     }
 }
