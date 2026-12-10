@@ -1,6 +1,7 @@
 /*
  * The Survey tab: the ship table, the release depth and the options, the
- * phone version of the Streamlit app's sidebar and table. It draws a
+ * phone version of the Streamlit app's sidebar and table. Locate at the
+ * bottom switches to the Result tab. It draws a
  * SurveyForm (SurveyForm.kt) and reports every change as a new one through
  * onChange; it keeps no state of its own. See chapter 16 of the guide.
  */
@@ -19,6 +20,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
@@ -45,6 +47,7 @@ fun SurveyTab(
     form: SurveyForm,
     onChange: (SurveyForm) -> Unit,
     onOpenCsv: () -> Unit,
+    onLocate: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -115,6 +118,8 @@ fun SurveyTab(
             NumberField(form.anchorLat, { onChange(form.copy(anchorLat = it)) }, "Latitude (°)", form.anchorLatError())
             NumberField(form.anchorLon, { onChange(form.copy(anchorLon = it)) }, "Longitude (°)", form.anchorLonError())
         }
+
+        Button(onClick = onLocate, modifier = Modifier.fillMaxWidth()) { Text("Locate") }
     }
 }
 
@@ -231,7 +236,8 @@ fun NoticeCard(kind: Notice.Kind, text: String) {
     }
 }
 
+/** A section title; screen readers can jump between headings. */
 @Composable
-private fun Heading(text: String) {
+fun Heading(text: String) {
     Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
 }

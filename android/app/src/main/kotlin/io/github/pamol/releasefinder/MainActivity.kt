@@ -6,10 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.MaterialTheme
@@ -27,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.dp
 
 /** The app's only activity. Android creates it when the app starts. */
 class MainActivity : ComponentActivity() {
@@ -76,18 +72,15 @@ fun ReleaseFinderApp() {
     ) { innerPadding ->
         val content = Modifier.padding(innerPadding).consumeWindowInsets(innerPadding)
         when (tab) {
-            0 -> SurveyTab(form, onChange = { form = it }, onOpenCsv = { openCsv.launch(CSV_TYPES) }, modifier = content)
-            else -> ResultPlaceholder(form, content)
+            0 -> SurveyTab(
+                form,
+                onChange = { form = it },
+                onOpenCsv = { openCsv.launch(CSV_TYPES) },
+                onLocate = { tab = 1 }, // the Result tab always shows the current survey's fix
+                modifier = content,
+            )
+            else -> ResultTab(form, content)
         }
-    }
-}
-
-/** Until the Result tab is built (step 3e-3): what would be used. */
-@Composable
-private fun ResultPlaceholder(form: SurveyForm, modifier: Modifier) {
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Result", style = MaterialTheme.typography.titleMedium)
-        Text("${form.stations().size} usable rows. Locating the release comes in the next step.")
     }
 }
 
