@@ -36,7 +36,7 @@ class CheckedRows(val kept: List<IndexedValue<Station>>, val problems: List<RowP
 private val DECIMAL = Regex("""[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?""")
 
 /** The number in [text], or null if it is not a plain decimal number. */
-internal fun parseDecimal(text: String): Double? = text.trim().takeIf { DECIMAL.matches(it) }?.toDouble()
+fun parseDecimal(text: String): Double? = text.trim().takeIf { DECIMAL.matches(it) }?.toDouble()
 
 /**
  * A number the way Python's f"{x:g}" shows it, for the usual cases: 95, not

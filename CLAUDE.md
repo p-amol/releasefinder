@@ -57,6 +57,7 @@ Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
 ./gradlew assembleDebug                         # build the debug APK
 ./gradlew installDebug                          # install on phone/emulator
 ./gradlew :core:test                            # maths tests (JUnit)
+./gradlew :app:testDebugUnitTest                # app unit tests (JUnit)
 ./gradlew build                                 # all modules, tests, Lint
 ```
 
@@ -67,7 +68,10 @@ Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
   never `java.util.Random` (its draws for nearby seeds are alike).
   `SharedCasesTest` runs every `testdata/` case (path passed in by
   `core/build.gradle.kts`).
-- `app/`: screens; uses `core`.
+- `app/`: screens; uses `core`. Screen state lives in plain-Kotlin classes
+  (`SurveyForm`) with JVM unit tests; composables only draw it and report
+  changes. Keep user input in `rememberSaveable` so it survives process
+  death.
 - Versions live only in `gradle/libs.versions.toml`; use stable releases.
 - No `INTERNET` permission in the manifest: the app must work offline.
 - The solver port must stay library-free and follow `solver.py` line by line.

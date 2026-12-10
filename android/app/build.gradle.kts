@@ -36,10 +36,15 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    // Unit tests (src/test) run on the computer's JVM, with JUnit 6 as in core.
+    testOptions {
+        unitTests.all { it.useJUnitPlatform() }
+    }
 }
 
 dependencies {
-    // The maths (geodesy, later the solver), kept free of Android.
+    // The maths and the CSV reading, kept free of Android.
     implementation(project(":core"))
 
     // The BOM ("bill of materials") picks matching versions for all Compose
@@ -50,4 +55,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // Previews in Android Studio; only in debug builds.
     debugImplementation(libs.androidx.compose.ui.tooling)
+
+    testImplementation(platform(libs.junit.bom))
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
 }

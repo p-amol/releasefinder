@@ -1,15 +1,15 @@
 # releasefinder for Android
 
-The Kotlin Android app (roadmap step 3). So far the app only shows its name;
-the maths is ported into the `core` module (geodesy, the whole solver
-including the error ellipse and geometry warnings, and reading survey CSV
-files); the screens are next. Chapters
+The Kotlin Android app (roadmap step 3). The maths is ported into the
+`core` module (geodesy, the whole solver including the error ellipse and
+geometry warnings, and reading survey CSV files). The app has a Survey tab
+(ship table, depth, options, Open CSV); the Result tab comes next. Chapters
 [12](../docs/guide/12-android-project.md) to
-[15](../docs/guide/15-kotlin-survey-files.md) of the guide explain the files.
+[16](../docs/guide/16-android-survey-tab.md) of the guide explain the files.
 
 | Module | Contents |
 |---|---|
-| `app` | The Android app: screens and Android code. |
+| `app` | The Android app: screens and Android code. The screens' state and rules (`SurveyForm.kt`) are plain Kotlin with unit tests that run on the computer. |
 | `core` | The maths in plain Kotlin, without Android, ported from `python/`. Its tests run on the computer. |
 
 ## What you need
@@ -33,6 +33,7 @@ From the terminal, in this folder:
 ./gradlew assembleDebug        # build app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug         # build and install on the connected phone or emulator
 ./gradlew :core:test           # run the maths tests (seconds, no emulator)
+./gradlew :app:testDebugUnitTest  # the app's unit tests (no emulator either)
 ./gradlew build                # build everything, run all tests and Android Lint
 ```
 
