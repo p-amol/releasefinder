@@ -13,6 +13,12 @@ There are two kinds of case:
   position we choose, by `make_synthetic.py`. They also record that **truth**,
   so the tests check that the solver finds it.
 
+One CSV file checks reading positions rather than the solver:
+`example_equator_degmin.csv` is `example_equator.json`'s survey with the
+positions written in degrees and minutes (`-0 00.52026`, converted exactly).
+Both apps read it as a survey file and must find that case's expected fix.
+The case loaders read only `*.json`, so it is not taken for a case.
+
 ## Fields
 
 | Field | Meaning |

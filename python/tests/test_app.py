@@ -10,6 +10,7 @@ import releasefinder
 streamlit_testing = pytest.importorskip("streamlit.testing.v1")
 
 APP = Path(releasefinder.__file__).with_name("app.py")
+TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
 
 
 def run_example(view="Map"):
@@ -31,6 +32,25 @@ def test_example_calculation_runs_offline(view, no_network):
     assert metrics["Estimated Longitude"] == "77.362780°E"
     assert metrics["Depth (given)"] == "4744 m"
     assert metrics["RMS misfit"] == "12.6 m"
+
+
+def test_anchor_in_degrees_and_minutes(no_network):
+    """
+    testdata's anchor drop (0.0006, 77.3616) typed in degrees and minutes:
+    the distance is testdata's 358.6 m, and the fix is shown in both formats.
+    """
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+    next(
+        c for c in at.sidebar.checkbox if c.label == "Anchor-drop position"
+    ).check().run()
+    at.sidebar.text_input(key="anchor-Latitude").input("0 00.036").run()
+    at.sidebar.text_input(key="anchor-Longitude").input("77 21.696").run()
+    at.sidebar.button[0].click().run()
+
+    assert not at.exception and not at.error
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Distance from anchor drop"] == "359 m"
+    assert any("0°00.2170'N, 77°21.7668'E" in c.value for c in at.caption)
 
 
 def test_fitting_depth_needs_four_rows():
@@ -77,7 +97,7 @@ def test_check_rows_gives_a_reason_for_each_skipped_row():
     assert problems == [
         (1, "Latitude 95 is outside -90 to 90"),
         (3, "Longitude is empty"),
-        (4, "Latitude 'north' is not a number"),
+        (4, "Latitude 'north' is not a position (write 12.5761 or 12 34.567)"),
         (5, "Longitude 200 is outside -180 to 180; Distance (km) -1 is not positive"),
     ]
 
@@ -95,8 +115,86 @@ def test_infinite_values_are_not_numbers():
     assert kept.empty
     assert problems == [
         (0, "Distance (km) 'inf' is not a number"),
-        (1, "Longitude '-inf' is not a number"),
+        (1, "Longitude '-inf' is not a position (write 12.5761 or 12 34.567)"),
     ]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("12.576117", 12.576117),  # decimal degrees
+        ("12 34.567", 12 + 34.567 / 60),  # degrees and minutes
+        ("-12 34.567", -(12 + 34.567 / 60)),  # minus: south or west
+        ("-0 30", -0.5),  # the sign of -0 degrees is not lost
+        ("  7   05.5 ", 7 + 5.5 / 60),  # any spaces
+        ("+3 0", 3.0),
+        ("12 .5", 12 + 0.5 / 60),
+        (12.5, 12.5),  # a number from a numeric column
+    ],
+)
+def test_parse_coordinate_reads_both_formats(text, expected):
+    from releasefinder.app import parse_coordinate
+
+    value, why = parse_coordinate(text)
+    assert why is None
+    assert value == pytest.approx(expected, abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("text", "reason"),
+    [
+        ("12 75", "'12 75' has 75 minutes; minutes must be below 60"),
+        ("12 60", "'12 60' has 60 minutes; minutes must be below 60"),
+        ("12.5 30", "'12.5 30' is not a position"),  # degrees must be whole
+        ("12°34.567'N", "is not a position"),  # no symbols (phone keypads)
+        ("12 34 56", "is not a position"),  # no seconds
+        ("12 -3", "is not a position"),
+        ("north", "is not a position (write 12.5761 or 12 34.567)"),
+    ],
+)
+def test_parse_coordinate_explains_what_it_cannot_read(text, reason):
+    from releasefinder.app import parse_coordinate
+
+    value, why = parse_coordinate(text)
+    assert value is None
+    assert reason in why
+
+
+def test_degrees_and_minutes_are_shown_like_a_gps():
+    from releasefinder.app import format_lat_dm, format_lon_dm
+
+    assert format_lat_dm(-0.003617) == "0°00.2170'S"
+    assert format_lon_dm(77.36278) == "77°21.7668'E"
+    assert format_lon_dm(-0.5) == "0°30.0000'W"
+    # 59.99999' rounds to the next degree, not to 60.0000'.
+    assert format_lat_dm(10.9999999) == "11°00.0000'N"
+
+
+def test_check_rows_reads_degrees_and_minutes():
+    import pandas as pd
+
+    from releasefinder.app import check_rows
+
+    df = pd.DataFrame(
+        {
+            "Latitude": ["-0 00.52026", "0.01", "45 61"],
+            "Longitude": ["77 22.55898", "77 21.6", "77 21.6"],
+            "Distance (km)": [5.139, 5.0, 5.0],
+        }
+    )
+    kept, problems = check_rows(df)
+    assert list(kept["Latitude"]) == pytest.approx([-0.008671, 0.01])
+    assert list(kept["Longitude"]) == pytest.approx([77.375983, 77.36])
+    assert problems == [
+        (2, "Latitude '45 61' has 61 minutes; minutes must be below 60")
+    ]
+
+
+def test_a_degree_minute_csv_keeps_its_text(monkeypatch):
+    content = (TESTDATA / "example_equator_degmin.csv").read_bytes()
+    kept, warnings, errors = read(monkeypatch, content, "degmin.csv")
+    assert not warnings and not errors
+    assert list(kept["Latitude"]) == ["-0 00.52026", "-0 00.69540", "0 01.22040"]
 
 
 def test_long_problem_lists_are_cut_short():

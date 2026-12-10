@@ -106,6 +106,13 @@ All notable changes to `releasefinder` are documented in this file. The format i
   (offline, no permission), sharing the Share sheet with a one-line summary
   as the message. Guide chapter 19.
 
+- Positions can be entered in degrees and minutes as well as decimal
+  degrees, in the same cell: `12 34.567` (a space between degrees and
+  minutes; minus for south and west) or `12.576117`. In the Streamlit app's
+  table, in CSV files and for the anchor drop; files keep their text as
+  written, and the result is shown in both formats. Shared test file
+  `testdata/example_equator_degmin.csv`.
+
 ### Changed
 
 - Android builds run on JDK 25, pinned in
