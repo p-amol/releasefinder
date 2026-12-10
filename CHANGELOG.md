@@ -68,6 +68,11 @@ All notable changes to `releasefinder` are documented in this file. The format i
   plain Kotlin, with the Python tests ported to JUnit, including distances
   checked against exact geodesics across the ±180° meridian. Guide
   chapter 13 explains the Kotlin side by side with the Python.
+- `android/core`: the solver's `locate()` in Kotlin (first estimates,
+  Levenberg-Marquardt, mirror-image search, depth and sound-speed fitting,
+  covariance), without libraries. It matches the Python solver on every
+  `testdata/` case (to about 0.05 mm, the precision the cases are stored
+  with); the solver tests are ported to JUnit. Guide chapter 14.
 
 ### Changed
 

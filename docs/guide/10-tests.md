@@ -189,9 +189,9 @@ pointed at a single release of a single library.
 
 ## The same cases for Kotlin
 
-The Android app (roadmap step 3) will have its own Kotlin tests that load the
-**same** `testdata/` files. If both implementations pass the same cases, they
-agree.
+The Android app has its own Kotlin tests that load the **same** `testdata/`
+files (`SharedCasesTest.kt`, chapter 14). Both implementations pass the same
+cases, so they agree.
 
 Besides the real example, `testdata/` holds six **synthetic** cases, made by
 `testdata/make_synthetic.py` in the same spirit as the test helpers above: a

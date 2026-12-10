@@ -19,11 +19,20 @@ kotlin {
 }
 
 dependencies {
+    // No main dependencies: the solver ports line by line, with no libraries.
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
+    // Reads the shared test cases in testdata/*.json.
+    testImplementation(libs.kotlinx.serialization.json)
     testRuntimeOnly(libs.junit.platform.launcher)
 }
 
+// The shared test cases, also used by the Python tests (repository root).
+val testdata = rootProject.layout.projectDirectory.dir("../testdata")
+
 tasks.test {
     useJUnitPlatform()
+    // Tell the tests where testdata/ is, and rerun them when it changes.
+    systemProperty("testdata.dir", testdata.asFile.absolutePath)
+    inputs.dir(testdata).withPropertyName("testdata")
 }

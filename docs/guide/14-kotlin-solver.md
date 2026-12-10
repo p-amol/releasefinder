@@ -1,0 +1,165 @@
+# 14. The solver in Kotlin, and proving it agrees
+
+`solver.py` (chapter 5) now has a Kotlin twin,
+`android/core/src/main/kotlin/io/github/pamol/releasefinder/core/Solver.kt`.
+This chapter covers what changed in translation, and how we know the two give
+the same answers. It assumes chapters 5 and 13.
+
+So far the port covers `locate()` and everything it calls: the first
+estimates, Levenberg–Marquardt, the mirror-image search, and the covariance
+matrix. The error ellipse, the depth and sound-speed sigmas and
+`geometry_warnings()` follow in the next step.
+
+## From NumPy arrays to plain arrays
+
+The Python solver uses NumPy for vectors and matrices. Kotlin has no NumPy,
+and we do not want a library (it would also have to exist, and agree, on the
+phone), so:
+
+| Python (NumPy) | Kotlin |
+|---|---|
+| vector `np.array([e, n, u])` | `DoubleArray`: `doubleArrayOf(e, n, u)` |
+| matrix, shape (n, 4) | `Array<DoubleArray>`: an array of rows |
+| `a @ b` (vectors) | the helper `dot(a, b)` |
+| `jac.T @ jac` | the helper `gram(jac)` |
+| `jac.T @ residuals` | the helper `transposeTimes(jac, residuals)` |
+| `np.mean(x)` | `x.average()` |
+| `np.sum(x**2)` | `x.sumOf { it * it }` |
+
+Where NumPy does a whole array in one expression, Kotlin often has a loop or
+`DoubleArray(n) { i -> … }` ("an array of n numbers, the i-th being …").
+`predictedRanges` shows this best: NumPy's `diff[:, :2] + diff[:, 2:3] *
+up_slope` becomes a `for` loop over the ships that fills one row of the
+Jacobian at a time. Same arithmetic, written out.
+
+The helpers are at the bottom of `Solver.kt`, all `private`: four short
+functions, about 20 lines. That is the whole cost of "no library".
+
+## The one real change: `lstsq`
+
+`_first_estimates` calls `np.linalg.lstsq` to solve the over-determined
+linear system `a p = rhs` (more ships than unknowns) by least squares.
+NumPy does that with a singular value decomposition (SVD), which is not short
+to write by hand. With only two unknowns there is a simpler route, the
+**normal equations** (chapter 4):
+
+    (aᵀ a) p = aᵀ rhs
+
+a 2 × 2 system, solved with the `solveSpd` that the refinement already uses.
+The normal equations are less accurate than SVD when the problem is nearly
+degenerate, but that case (ships in a line) takes the other branch of the
+`if`, and this result is only the *starting point*: Levenberg–Marquardt then
+refines it to the same minimum either way. If every ship were at one spot,
+`aᵀ a` is zero; `lstsq` would return the frame's origin, which is the centre
+of the ships, so the Kotlin starts there too.
+
+## Smaller translation points
+
+- **`?: break`.** In `refine`, a singular matrix ends the loop:
+  ```kotlin
+  val step = solveSpd(damped, transposeTimes(current.jacobian, current.residuals))
+      ?: break // a direction with no information: cannot step
+  ```
+  `solveSpd` returns `DoubleArray?` (an array, or `null`). `?:` ("Elvis")
+  means "if the left side is null, do the right side". Python writes
+  `if step is None: break` on the next line; Kotlin can say it in one.
+  After this line `step` is known not to be null, so the compiler lets you
+  use it without further checks.
+- **Python's `% 360` is `mod(360.0)`**, again (chapter 13), in the station
+  bearings.
+- **`ValueError` becomes `IllegalArgumentException`**, thrown by `require`,
+  with the same messages ("need at least 4 ranges to fit depth, got 3").
+- **`Fix` is a plain class, not a data class.** A data class compares by
+  value, but for arrays Kotlin compares *identity* (is it the same array
+  object?), so the generated comparison would be misleading.
+- **`internal`** marks the helper functions (`refine`, `firstEstimates`, …):
+  visible to the whole `core` module, including its tests, but not to the
+  app. Python marks the same functions private by convention, with a leading
+  underscore.
+- **Floating-point order.** Where it costs nothing, the Kotlin does the
+  arithmetic in the same order as the Python (for example
+  `scale * ((d0 + d2 * slope) / r)`, not `scale * (d0 + d2 * slope) / r`),
+  so the results agree to the last digits.
+
+## The tests
+
+Two test classes:
+
+**`SolverTest.kt`**: the tests of `test_solver.py` that need only `locate()`,
+with the same names: exact recovery at four latitudes (including across
+±180°), noisy ranges, a ship overhead with a range shorter than the depth,
+straight tracks and their mirror images, bent tracks, depth and sound-speed
+fitting, and the error messages. The helpers `survey()`, `trackSurvey()` and
+`rings()` are ports of the Python ones: they build ranges around a release we
+choose, in ECEF, independently of the solver.
+
+Two differences from Python:
+
+- **Random numbers.** Kotlin uses `java.util.Random(seed).nextGaussian()`.
+  It produces different numbers from Python's `random.gauss` with the same
+  seed, so the noisy tests check the same *statistics* (the fix is within
+  50 m, the misfit reflects 5 m of noise), never exact values.
+- **The linear algebra test.** Python compares `_solve_spd` with
+  `numpy.linalg.solve`. Kotlin has nothing to compare with, so it checks the
+  definitions instead: `m x` gives back `b`, and `m` times its inverse is the
+  identity matrix.
+
+**`SharedCasesTest.kt`**: every `testdata/*.json` survey, with the same
+checks as `test_shared_cases.py`. This is the test that keeps the two
+implementations together.
+
+- It finds `testdata/` through a *system property* set in
+  `core/build.gradle.kts`, and `inputs.dir(testdata)` there tells Gradle to
+  rerun the tests when a case changes (otherwise Gradle would say "up to
+  date" and skip them).
+- It reads the JSON with **kotlinx.serialization**, JetBrains' JSON library,
+  as a `testImplementation` dependency: only the tests use it, and it is not
+  in the app. `Json.parseToJsonElement(text)` gives a tree much like
+  Python's `json.loads`, and `case["options"]?.jsonObject` reads like
+  `case.get("options")`.
+- `@ParameterizedTest` with `@MethodSource("cases")` runs the test once per
+  file, named after it; Python's `@pytest.fixture(params=CASES)`.
+
+## How close is "agrees"?
+
+The shared cases allow 1 cm. The actual differences, measured once:
+
+| Case | Kotlin minus Python |
+|---|---|
+| all seven positions | 0.04 to 0.07 mm |
+| fitted depths | 0.02 to 0.04 mm |
+| fitted sound-speed factor | 2 × 10⁻⁹ |
+
+Even these are not real differences: `testdata/` stores positions to 9
+decimal places of a degree, about 0.1 mm, so rounding the *stored* answer
+accounts for all of it.
+
+Is the 1 cm check strict enough to catch a real mistake? Leaving out the
+"sea surface drops below the flat frame" term in `releasePosition` (about 2 m
+at 5 km) made 7 tests fail, among them three shared cases. A mistake large
+enough to matter at sea cannot pass.
+
+## Running
+
+From `android/`:
+
+```bash
+./gradlew :core:test                                  # all core tests
+./gradlew :core:test --tests '*SharedCasesTest*'      # only the shared cases
+```
+
+The report, with one line per case, is
+`core/build/reports/tests/test/index.html`.
+
+## Try it yourself
+
+1. Open `solver.py` and `Solver.kt` side by side and follow `_refine` /
+   `refine` line by line. Where does NumPy do in one line what Kotlin does in
+   a loop?
+2. In `testdata/synthetic_surrounded.json`, change the first
+   `slant_range_km` by 0.001 (1 m) and run `./gradlew :core:test`. Gradle
+   reruns the tests because the input changed; which tests fail, and why
+   does `closeToTruth` still pass? Undo the change.
+3. In `refine`, change the starting `damping` from `1e-3` to `1.0`. Do the
+   tests still pass? Look at `fix.iterations` (add a `println`) to see what
+   it costs.

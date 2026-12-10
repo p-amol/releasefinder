@@ -11,7 +11,8 @@ is used for the numbers.
 - **Step 2, the app: done** (#9–#12). Every weakness listed below is fixed;
   each says where.
 - **Step 3, the Android app: started.** An empty project that builds and
-  runs (3b); the solver port is next.
+  runs (#19), geodesy in Kotlin (#20), the solver's `locate()` agreeing with
+  Python on every `testdata/` case (3d); error ellipse and warnings next.
 
 The weaknesses are kept below as they were found, as the record of why the
 code is the way it is.
