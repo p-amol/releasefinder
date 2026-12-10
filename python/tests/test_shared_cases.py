@@ -90,3 +90,31 @@ def test_close_to_truth(synthetic_case):
         assert distance_m(fix, truth) < tol
     if "depth_km" in truth and case["options"].get("fit_depth"):
         assert fix.depth_m == pytest.approx(truth["depth_km"] * 1000, abs=tol)
+
+
+def test_degree_minute_csv_gives_the_example_fix():
+    """
+    testdata/example_equator_degmin.csv is example_equator.json written in
+    degrees and minutes: reading it must give the same fix. Kotlin reads the
+    same file.
+    """
+    import json
+    from pathlib import Path
+
+    import pandas as pd
+
+    from releasefinder.app import check_rows
+
+    testdata = Path(__file__).resolve().parents[2] / "testdata"
+    case = json.loads((testdata / "example_equator.json").read_text())
+    df = pd.read_csv(testdata / "example_equator_degmin.csv", dtype=str)
+    kept, problems = check_rows(df)
+    assert problems == []
+    fix = locate(
+        list(kept["Latitude"]),
+        list(kept["Longitude"]),
+        [r * 1000 for r in kept["Distance (km)"]],
+        depth_m=case["depth_km"] * 1000,
+    )
+    exp = case["expected"]
+    assert distance_m(fix, exp) < exp["tolerance_m"]

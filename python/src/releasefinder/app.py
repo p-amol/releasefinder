@@ -7,6 +7,7 @@ docs/guide/09-the-app.md.
 """
 
 import math
+import re
 
 import pandas as pd
 import streamlit as st
@@ -25,14 +26,61 @@ EXAMPLE_DEPTH_M = 4744.0
 LIMITS = {"Latitude": (-90, 90), "Longitude": (-180, 180)}
 SHOWN_PROBLEMS = 10  # list at most this many skipped rows by name
 
+# Positions are written in decimal degrees (12.576117) or in degrees and
+# minutes separated by a space (12 34.567), as GPS units show them but
+# without the degree sign, which a phone's number keypad lacks. A minus sign
+# means south or west in both.
+DECIMAL = re.compile(r"[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?")
+DEGREES_MINUTES = re.compile(r"([+-]?)(\d+)\s+(\d+\.?\d*|\.\d+)")
+POSITION_HINT = "write 12.5761 or 12 34.567"
+
+
+def parse_coordinate(raw):
+    """
+    A latitude or longitude in decimal degrees, from a number or from text in
+    either format.
+
+    Returns:
+        (value, None), or (None, reason) when it is not a position: the
+        reason completes a sentence that starts with the column name.
+    """
+    if not isinstance(raw, str):
+        value = float(raw)
+        if math.isfinite(value):
+            return value, None
+        return None, f"'{raw}' is not a position ({POSITION_HINT})"
+    text = raw.strip()
+    match = DEGREES_MINUTES.fullmatch(text)
+    if match:
+        sign, degrees, minutes = match.groups()
+        if float(minutes) >= 60:
+            return None, (
+                f"'{text}' has {float(minutes):g} minutes; minutes must be below 60"
+            )
+        # The sign belongs to the whole value: -0 30 is half a degree south,
+        # although the degrees, -0, are just 0.
+        value = int(degrees) + float(minutes) / 60
+        return (-value if sign == "-" else value), None
+    if DECIMAL.fullmatch(text):
+        return float(text), None
+    return None, f"'{text}' is not a position ({POSITION_HINT})"
+
+
+def _is_missing(value):
+    """An empty cell: nothing, NaN, or only spaces."""
+    if isinstance(value, str):
+        return not value.strip()
+    return value is None or pd.isna(value)
+
 
 def check_rows(df):
     """
     Split a table into usable rows and the reasons the other rows are not.
 
-    A row is usable when Latitude, Longitude and Distance (km) are all
-    finite numbers, the position is on the globe and the range is positive.
-    Rows that are entirely empty (blank lines) are dropped without comment.
+    A row is usable when Latitude and Longitude are positions (decimal
+    degrees or degrees and minutes, see parse_coordinate) on the globe and
+    Distance (km) is a positive, finite number. Rows that are entirely empty
+    (blank lines) are dropped without comment.
 
     Args:
         df (pd.DataFrame): A table with the columns in COLUMNS.
@@ -42,24 +90,33 @@ def check_rows(df):
         as numbers; problems is a list of (index, reason) for each skipped
         row, where index is the row's label in df.
     """
-    numbers = df[COLUMNS].apply(pd.to_numeric, errors="coerce")
-    blank = df.isna().all(axis=1)
+    numbers = pd.DataFrame(index=df.index, columns=COLUMNS, dtype=float)
+    blank = df.apply(lambda col: col.map(_is_missing)).all(axis=1)
     problems = []
     for index in df.index[~blank]:
         reasons = []
         for column in COLUMNS:
-            raw, value = df.at[index, column], numbers.at[index, column]
-            if pd.isna(raw):
+            raw = df.at[index, column]
+            if _is_missing(raw):
                 reasons.append(f"{column} is empty")
-            elif pd.isna(value) or not math.isfinite(value):
-                # pandas reads "inf" as a number; an infinite range is not one
-                reasons.append(f"{column} '{raw}' is not a number")
-            elif column in LIMITS:
+                continue
+            if column in LIMITS:
+                value, why = parse_coordinate(raw)
+                if value is None:
+                    reasons.append(f"{column} {why}")
+                    continue
                 lo, hi = LIMITS[column]
                 if not lo <= value <= hi:
                     reasons.append(f"{column} {value:g} is outside {lo} to {hi}")
-            elif value <= 0:
-                reasons.append(f"{column} {value:g} is not positive")
+            else:
+                value = pd.to_numeric(raw, errors="coerce")
+                if pd.isna(value) or not math.isfinite(value):
+                    # pandas reads "inf" as a number; an infinite range is not one
+                    reasons.append(f"{column} '{raw}' is not a number")
+                    continue
+                if value <= 0:
+                    reasons.append(f"{column} {value:g} is not positive")
+            numbers.at[index, column] = value
         if reasons:
             problems.append((index, "; ".join(reasons)))
     skipped = blank | df.index.isin([index for index, _ in problems])
@@ -86,13 +143,20 @@ def describe_problems(problems, label):
 def read_survey_csv(uploaded_file):
     """
     Read an uploaded CSV file, report rows that cannot be used, and return
-    the usable rows (None if there are none or a column is missing).
+    the usable rows as written in the file (None if there are none or a
+    column is missing).
 
     Rows are reported by their line number in the file (the header is line
     1), so they can be found in a text editor or spreadsheet. Blank lines
-    are kept while reading so that the numbering stays right.
+    are kept while reading so that the numbering stays right. Positions are
+    read as text, so degrees and minutes ("12 34.567") survive, and decimal
+    degrees keep their digits as written.
     """
-    df = pd.read_csv(uploaded_file, skip_blank_lines=False)
+    df = pd.read_csv(
+        uploaded_file,
+        skip_blank_lines=False,
+        dtype=dict.fromkeys(LIMITS, str),
+    )
     missing = [c for c in COLUMNS if c not in df.columns]
     if missing:
         st.error(
@@ -110,7 +174,20 @@ def read_survey_csv(uploaded_file):
     if kept.empty:
         st.error(f"No usable rows in {uploaded_file.name}.")
         return None
-    return kept.reset_index(drop=True)
+    return df.loc[kept.index].reset_index(drop=True)
+
+
+def coordinates_as_text(df):
+    """
+    The table with Latitude and Longitude as text (None where empty), as the
+    editor's text columns need: they accept degrees and minutes.
+    """
+    out = df.copy()
+    for column in LIMITS:
+        out[column] = out[column].map(
+            lambda v: None if _is_missing(v) else v if isinstance(v, str) else repr(v)
+        )
+    return out
 
 
 def depth_from_old_column(df):
@@ -142,6 +219,23 @@ def format_lat(lat):
 
 def format_lon(lon):
     return f"{abs(lon):.6f}°{'E' if lon >= 0 else 'W'}"
+
+
+def _format_degrees_minutes(value, positive, negative):
+    # Round the minutes first, so that 59.99999' becomes the next degree.
+    minutes = round(abs(value) * 60, 4)
+    degrees = int(minutes // 60)
+    minutes -= degrees * 60
+    return f"{degrees}°{minutes:07.4f}'{positive if value >= 0 else negative}"
+
+
+def format_lat_dm(lat):
+    """0°00.2170'N: four decimals of a minute, about 0.2 m, like six of a degree."""
+    return _format_degrees_minutes(lat, "N", "S")
+
+
+def format_lon_dm(lon):
+    return _format_degrees_minutes(lon, "E", "W")
 
 
 def results_table(fix, ranges_m):
@@ -255,6 +349,9 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
         f"{fix.rms_m:.1f} m",
         help="Typical difference between measured and predicted ranges.",
     )
+    st.caption(
+        f"In degrees and minutes: {format_lat_dm(fix.lat)}, {format_lon_dm(fix.lon)}"
+    )
     if anchor is not None:
         east, north, _ = LocalFrame(*anchor).to_local(fix.lat, fix.lon)
         st.metric("Distance from anchor drop", f"{math.hypot(east, north):.0f} m")
@@ -341,6 +438,33 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
     )
 
 
+def anchor_input():
+    """
+    The anchor-drop position from two text fields, in either format, or None
+    (with a message) until both are valid.
+    """
+    position = []
+    for column, example in (("Latitude", "12 34.567"), ("Longitude", "-77 22.559")):
+        text = st.text_input(
+            column,
+            placeholder=f"e.g. {example}",
+            key=f"anchor-{column}",
+            help="Decimal degrees or degrees and minutes; minus for south or west.",
+        )
+        if not text.strip():
+            return None
+        value, why = parse_coordinate(text)
+        lo, hi = LIMITS[column]
+        if value is None:
+            st.error(f"Anchor {column.lower()} {why}.")
+            return None
+        if not lo <= value <= hi:
+            st.error(f"Anchor {column.lower()} {value:g} is outside {lo} to {hi}.")
+            return None
+        position.append(value)
+    return tuple(position)
+
+
 def main():
     """The Streamlit page."""
     st.set_page_config(
@@ -419,36 +543,27 @@ def main():
 
         anchor = None
         if st.checkbox("Anchor-drop position"):
-            anchor_lat = st.number_input(
-                "Latitude", min_value=-90.0, max_value=90.0, step=1e-6, format="%.6f"
-            )
-            anchor_lon = st.number_input(
-                "Longitude", min_value=-180.0, max_value=180.0, step=1e-6, format="%.6f"
-            )
-            anchor = (anchor_lat, anchor_lon)
+            anchor = anchor_input()
 
         view = st.radio("View", ["Map", "3D view"])
         calculate_pressed = st.button("Calculate position", type="primary")
 
     st.subheader("Ship positions and ranges")
     edited_df = st.data_editor(
-        df,
+        coordinates_as_text(df),
         num_rows="dynamic",  # fills the page width by default
         alt="Ship positions and measured slant ranges, one row per ping.",
         column_config={
-            "Latitude": st.column_config.NumberColumn(
+            # Text, not numbers, so degrees and minutes can be typed.
+            "Latitude": st.column_config.TextColumn(
                 "Latitude",
-                min_value=-90.0,
-                max_value=90.0,
-                format="%.6f",
-                help="Ship (transducer) latitude in decimal degrees",
+                help="Ship (transducer) latitude: decimal degrees (12.576117) or "
+                "degrees and minutes (12 34.567); minus for south",
             ),
-            "Longitude": st.column_config.NumberColumn(
+            "Longitude": st.column_config.TextColumn(
                 "Longitude",
-                min_value=-180.0,
-                max_value=180.0,
-                format="%.6f",
-                help="Ship (transducer) longitude in decimal degrees",
+                help="Ship (transducer) longitude: decimal degrees (77.375983) or "
+                "degrees and minutes (77 22.559); minus for west",
             ),
             "Distance (km)": st.column_config.NumberColumn(
                 "Slant range (km)",
