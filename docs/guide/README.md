@@ -28,6 +28,7 @@ from the `python/` folder with `.venv/bin/python`.
 | 12 | [The Android project](12-android-project.md) | `android/`: Gradle, the SDK, the build files, the manifest and a first Compose screen |
 | 13 | [Kotlin for Python readers: the geodesy port](13-kotlin-geodesy.md) | `Geodesy.kt` and its JUnit tests, side by side with Python; the `%` trap |
 | 14 | [The solver in Kotlin, and proving it agrees](14-kotlin-solver.md) | `Solver.kt`: NumPy to plain arrays, `lstsq` to normal equations, the ellipse and warnings; the shared test cases; random seeds that are not random |
+| 15 | [Reading survey files in Kotlin](15-kotlin-survey-files.md) | `SurveyCsv.kt`: a CSV reader without pandas, row checks with the Python's messages, lambdas |
 | – | [Glossary](glossary.md) | Short definitions of every term used |
 
 If you only have an hour, read chapters 1, 4 and 5.

@@ -80,6 +80,10 @@ All notable changes to `releasefinder` are documented in this file. The format i
   Python; the shared cases now check that both warn about the same surveys.
   Numbers in the messages always use a decimal point, whatever the phone's
   language.
+- `android/core`: reading survey CSV files (`readSurveyCsv`), a port of the
+  Streamlit app's table checks with the same messages, line numbers and
+  example survey, and a small CSV reader of its own (quoted fields, Windows
+  line ends, Excel's byte-order mark). Guide chapter 15.
 
 ### Changed
 

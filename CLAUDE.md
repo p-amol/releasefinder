@@ -60,7 +60,8 @@ Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
 ./gradlew build                                 # all modules, tests, Lint
 ```
 
-- `core/`: the maths in plain Kotlin (no Android), ported line by line from
+- `core/`: the maths and the CSV reading (`SurveyCsv.kt`, same messages as
+  `app.py`) in plain Kotlin (no Android), ported line by line from
   `python/`, with each Python test ported under the same name. Python's `%`
   is Kotlin's `mod()`, not `%`. Noisy tests use `java.util.SplittableRandom`,
   never `java.util.Random` (its draws for nearby seeds are alike).
