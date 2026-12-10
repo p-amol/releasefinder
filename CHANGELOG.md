@@ -84,6 +84,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
   Streamlit app's table checks with the same messages, line numbers and
   example survey, and a small CSV reader of its own (quoted fields, Windows
   line ends, Excel's byte-order mark). Guide chapter 15.
+- Android app: a **Survey** tab, opening with the example survey. Ship rows
+  can be typed, added and deleted, and a CSV file opened with the system
+  file picker (no storage permission); depth, options and anchor position
+  as in the Streamlit app, with its messages. What is typed survives the
+  phone turning and Android closing the app in the background. A **Result**
+  tab follows in the next step. Guide chapter 16.
 
 ### Changed
 
