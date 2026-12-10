@@ -37,6 +37,13 @@ class ResultReportTest {
         assertEquals("95% error ellipse (for 5 m range errors): 63 m by 44 m, long axis towards 93°.", texts[0])
         assertTrue("typically 0.4 times the depth" in texts[1], texts[1])
         assertEquals(2, texts.size) // no geometry warnings: testdata expects none
+        assertEquals(3, report.map.ships.size)
+        assertEquals(3, report.map.radiiM.count { it != null })
+        assertTrue(report.csv.startsWith("Latitude,Longitude,Depth (m),"))
+        assertEquals(
+            "Release position 0.003617°N 77.362780°E, depth (given) 4744 m, RMS misfit 12.6 m.",
+            report.summary,
+        )
     }
 
     /** testdata/example_equator.json: anchor_offset_m is 358.6 for its anchor_drop. */

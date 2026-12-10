@@ -7,6 +7,8 @@ package io.github.pamol.releasefinder
 
 import io.github.pamol.releasefinder.core.Fix
 import io.github.pamol.releasefinder.core.LocalFrame
+import io.github.pamol.releasefinder.core.exportCsv
+import io.github.pamol.releasefinder.core.SurveyMapData
 import io.github.pamol.releasefinder.core.fixed
 import io.github.pamol.releasefinder.core.formatLat
 import io.github.pamol.releasefinder.core.formatLon
@@ -15,6 +17,7 @@ import io.github.pamol.releasefinder.core.geometryWarnings
 import io.github.pamol.releasefinder.core.locate
 import io.github.pamol.releasefinder.core.parseDecimal
 import io.github.pamol.releasefinder.core.radiusAdvice
+import io.github.pamol.releasefinder.core.surveyMapData
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -45,7 +48,16 @@ class ResultReport(
     /** Uncertainties, warnings and advice, in the Streamlit app's order. */
     val notices: List<Notice>,
     val ships: List<ShipLine>,
-)
+    /** What the map draws. */
+    val map: SurveyMapData,
+    val rangeSigmaM: Double,
+    /** The results as CSV, as the Streamlit app exports them. */
+    val csv: String,
+) {
+    /** A one-line summary, sent as the message text when the CSV is shared. */
+    val summary: String
+        get() = "Release position $latitude $longitude, ${depthLabel.lowercase()} $depth, RMS misfit $rms."
+}
 
 /** Locate the release from the form, if it is complete. Python: main() and show_results(). */
 fun SurveyForm.locate(): Outcome {
@@ -137,5 +149,8 @@ fun resultReport(
                 misfitM = fixed(fix.residualsM[i], 1),
             )
         },
+        map = surveyMapData(lats, lons, rangesM, fix, anchor, rangeSigmaM),
+        rangeSigmaM = rangeSigmaM,
+        csv = exportCsv(fix, rangeSigmaM),
     )
 }
