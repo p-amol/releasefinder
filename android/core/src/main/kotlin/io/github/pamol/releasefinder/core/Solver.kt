@@ -1,0 +1,475 @@
+/*
+ * Locate a release on the seafloor from ship slant ranges. A line-by-line
+ * port of python/src/releasefinder/solver.py: see that file, and chapters 4
+ * and 5 of the guide, for the method. This file holds the fit itself
+ * (locate); the error ellipse and geometry warnings follow separately.
+ *
+ * The model: the transducer at s_i measures the slant range S_i to the
+ * release at r, predicted as rho_i(r) = |s_i - r|. The solver finds the r
+ * that minimises sum_i (S_i - rho_i(r))^2, starting from a closed-form linear
+ * estimate and refining with Levenberg-Marquardt.
+ *
+ * Vectors are DoubleArray and matrices Array<DoubleArray> (rows), where the
+ * Python uses NumPy arrays. No library is needed.
+ */
+package io.github.pamol.releasefinder.core
+
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+const val MIN_STATIONS = 3
+
+// The solver's unknowns, in order. East and north are always solved for;
+// depth and the sound-speed factor optionally. Fitting needs at least one
+// range more than there are unknowns, so that the fit can be checked.
+val PARAMETERS = listOf("east", "north", "depth", "sound_speed")
+
+// Stations whose spread across their main axis is less than this fraction of
+// their spread along it are treated as lying in a line.
+const val LINE_RATIO = 0.05
+
+// Two refinements that end closer than this have found the same minimum.
+const val SAME_MINIMUM_M = 1.0
+
+/**
+ * The solver's result.
+ *
+ * Not a data class: it holds arrays, and Kotlin compares arrays by identity,
+ * so the generated equals() would not compare their contents.
+ */
+class Fix(
+    val lat: Double,
+    val lon: Double,
+    val depthM: Double,
+    /** Measured minus predicted slant range, per station. */
+    val residualsM: DoubleArray,
+    val iterations: Int,
+    val converged: Boolean,
+    /**
+     * Covariance of the fitted unknowns, in the order of [parameters], per
+     * m² of range variance: multiply by sigma² for ranges with random errors
+     * of sigma metres. Units are m², except for the sound-speed factor,
+     * which has no units.
+     */
+    val covariance: Array<DoubleArray>,
+    /** Direction from the release to each station, clockwise from north. */
+    val stationBearingsDeg: List<Double>,
+    /** The best fit on the other side of the line through the stations, if distinct. */
+    val alternative: Fix? = null,
+    /** Which unknowns were fitted, in the order of [PARAMETERS]. */
+    val parameters: List<String> = listOf("east", "north"),
+    /**
+     * Measured range / true distance (1 if not fitted). The deck unit's
+     * assumed sound speed divided by this is the true mean sound speed.
+     */
+    val soundSpeedFactor: Double = 1.0,
+) {
+    /** Root-mean-square misfit between measured and predicted ranges. */
+    val rmsM: Double
+        get() = sqrt(residualsM.sumOf { it * it } / residualsM.size)
+
+    /** Whether depth was solved for (`locate(..., fitDepth = true)`). */
+    val depthFitted: Boolean
+        get() = "depth" in parameters
+
+    /** Whether the sound-speed factor was solved for. */
+    val soundSpeedFitted: Boolean
+        get() = "sound_speed" in parameters
+}
+
+/**
+ * ENU position of a release [depthM] below the sea surface at (east, north).
+ *
+ * The ENU frame is a flat plane touching the Earth at its origin, so the sea
+ * surface drops below it with distance d from the origin, by about
+ * d² / (2 R): about 0.3 m at 2 km and 2 m at 5 km.
+ */
+internal fun releasePosition(east: Double, north: Double, depthM: Double): DoubleArray {
+    val drop = (east * east + north * north) / (2 * WGS84_A)
+    return doubleArrayOf(east, north, -drop - depthM)
+}
+
+/**
+ * Predicted slant ranges, scale * |ship - release|, and their derivatives
+ * with respect to (east, north, depth, scale): an (n, 4) Jacobian.
+ */
+internal fun predictedRanges(
+    ships: Array<DoubleArray>,
+    east: Double,
+    north: Double,
+    depthM: Double,
+    scale: Double,
+): Pair<DoubleArray, Array<DoubleArray>> {
+    val release = releasePosition(east, north, depthM)
+    // Chain rule: d(rho)/d(east) = diff . d(release)/d(east) / rho, where
+    // d(release)/d(east) = (1, 0, -east/R) because of the surface drop (and
+    // likewise for north). The drop term is tiny, but it must be included: if
+    // the slopes are even slightly wrong, the iteration's idea of "the
+    // minimum" disagrees with the true one and it keeps proposing sub-mm
+    // steps that never improve the fit.
+    val upSlope = doubleArrayOf(-east / WGS84_A, -north / WGS84_A)
+    val rho = DoubleArray(ships.size)
+    val jacobian = Array(ships.size) { DoubleArray(PARAMETERS.size) }
+    for (i in ships.indices) {
+        val diff = DoubleArray(3) { k -> release[k] - ships[i][k] }
+        val r = sqrt(diff[0] * diff[0] + diff[1] * diff[1] + diff[2] * diff[2])
+        // A measured range is the true distance times the sound-speed factor.
+        rho[i] = scale * r
+        jacobian[i][0] = scale * ((diff[0] + diff[2] * upSlope[0]) / r)
+        jacobian[i][1] = scale * ((diff[1] + diff[2] * upSlope[1]) / r)
+        // Deeper moves the release down: d(release)/d(depth) = (0, 0, -1).
+        jacobian[i][2] = scale * (-diff[2] / r)
+        jacobian[i][3] = r
+    }
+    return Pair(rho, jacobian)
+}
+
+/**
+ * Eigen-decomposition of the symmetric matrix [[a, b], [b, c]].
+ *
+ * Returns (larger eigenvalue, smaller eigenvalue, angle of the larger one's
+ * eigenvector, in radians anticlockwise from the first axis), in closed form.
+ */
+internal fun symmetric2x2Eigen(a: Double, b: Double, c: Double): Triple<Double, Double, Double> {
+    val mean = (a + c) / 2
+    val spread = hypot((a - c) / 2, b)
+    return Triple(mean + spread, max(mean - spread, 0.0), atan2(2 * b, a - c) / 2)
+}
+
+/**
+ * Centre and principal axes of the stations' horizontal positions: [along]
+ * is the unit vector in the direction the stations are most spread out,
+ * [across] is perpendicular to it, and the sd values are the RMS spreads.
+ */
+internal class StationAxes(
+    val centre: DoubleArray,
+    val along: DoubleArray,
+    val across: DoubleArray,
+    val alongSd: Double,
+    val acrossSd: Double,
+)
+
+internal fun stationAxes(horiz: Array<DoubleArray>): StationAxes {
+    val centre = doubleArrayOf(horiz.map { it[0] }.average(), horiz.map { it[1] }.average())
+    val d = horiz.map { doubleArrayOf(it[0] - centre[0], it[1] - centre[1]) }
+    val (big, small, angle) = symmetric2x2Eigen(
+        d.map { it[0] * it[0] }.average(),
+        d.map { it[0] * it[1] }.average(),
+        d.map { it[1] * it[1] }.average(),
+    )
+    val along = doubleArrayOf(cos(angle), sin(angle))
+    val across = doubleArrayOf(-along[1], along[0])
+    return StationAxes(centre, along, across, sqrt(big), sqrt(small))
+}
+
+/**
+ * Two closed-form starting points for the refinement: one on each side of
+ * the line through the stations.
+ *
+ * For each station, |s_i - r|² = S_i². Subtracting the average of these
+ * equations cancels every term quadratic in r, including the unknown depth,
+ * leaving equations linear in r's east and north:
+ *
+ *     2 (s_i - mean(s)) . r = (|s_i|² - mean |s|²) - (S_i² - mean S²)
+ *
+ * (ignoring the small differences in ship height), solved by linear least
+ * squares.
+ *
+ * If the stations lie in a line those equations only fix the position along
+ * the line. Then, with t_i the stations' positions along the line and the
+ * release at alpha along and beta across,
+ *
+ *     alpha from the same differencing as above, in one dimension, and
+ *     beta² = mean(S_i² - depth² - (t_i - alpha)²).
+ *
+ * The second start is the first reflected across the line: near-linear
+ * station layouts have a second, mirror-image minimum there.
+ */
+internal fun firstEstimates(
+    ships: Array<DoubleArray>,
+    ranges: DoubleArray,
+    depthM: Double,
+): Pair<DoubleArray, DoubleArray> {
+    val n = ships.size
+    val horiz = Array(n) { i -> doubleArrayOf(ships[i][0], ships[i][1]) }
+    val axes = stationAxes(horiz)
+    val centre = axes.centre
+    val along = axes.along
+    val across = axes.across
+    val meanSqRange = ranges.map { it * it }.average()
+    val sqRanges = DoubleArray(n) { i -> ranges[i] * ranges[i] - meanSqRange }
+    val p: DoubleArray
+    if (axes.acrossSd < LINE_RATIO * axes.alongSd) {
+        val t = DoubleArray(n) { i -> dot2(horiz[i][0] - centre[0], horiz[i][1] - centre[1], along) }
+        val meanTSq = t.map { it * it }.average()
+        val alpha = (0 until n).sumOf { i -> t[i] * (t[i] * t[i] - meanTSq - sqRanges[i]) } /
+            (2 * t.sumOf { it * it })
+        val betaSq = (0 until n).map { i ->
+            ranges[i] * ranges[i] - depthM * depthM - (t[i] - alpha) * (t[i] - alpha)
+        }.average()
+        val beta = sqrt(max(betaSq, 0.0))
+        p = DoubleArray(2) { k -> centre[k] + alpha * along[k] + beta * across[k] }
+    } else {
+        // Least squares for a p = rhs, a = 2 (horiz - centre). NumPy's lstsq
+        // is not available, so solve the normal equations (a^T a) p = a^T rhs:
+        // only 2 unknowns, and the stations are not in a line here, so a^T a
+        // is well conditioned. All stations at one point make it singular;
+        // lstsq then gives the smallest p, which is the frame's origin, the
+        // centre of the stations, so start from the centre.
+        val a = Array(n) { i -> doubleArrayOf(2 * (horiz[i][0] - centre[0]), 2 * (horiz[i][1] - centre[1])) }
+        val sq = DoubleArray(n) { i -> horiz[i][0] * horiz[i][0] + horiz[i][1] * horiz[i][1] }
+        val meanSq = sq.average()
+        val rhs = DoubleArray(n) { i -> (sq[i] - meanSq) - sqRanges[i] }
+        p = solveSpd(gram(a), transposeTimes(a, rhs)) ?: centre.copyOf()
+    }
+    val offset = dot2(p[0] - centre[0], p[1] - centre[1], across)
+    return Pair(p, DoubleArray(2) { k -> p[k] - 2 * offset * across[k] })
+}
+
+/** The end of one refinement. [p] is (east, north, depth, sound-speed factor). */
+internal class Solution(
+    val p: DoubleArray,
+    val residuals: DoubleArray,
+    val jacobian: Array<DoubleArray>,
+    val cost: Double, // sum of squared residuals
+    val iterations: Int,
+    val converged: Boolean,
+)
+
+/**
+ * Levenberg-Marquardt refinement from the start [start] = (east, north,
+ * depth, sound-speed factor). Only the unknowns at indices [free] are
+ * adjusted.
+ */
+internal fun refine(
+    ships: Array<DoubleArray>,
+    ranges: DoubleArray,
+    start: DoubleArray,
+    free: List<Int>,
+    maxIterations: Int,
+    toleranceM: Double,
+): Solution {
+    // To judge when a step is negligible, express it in metres of range: a
+    // change dk in the sound-speed factor changes a range S by about S dk.
+    val units = doubleArrayOf(1.0, 1.0, 1.0, ranges.average())
+    val metresPerUnit = DoubleArray(free.size) { j -> units[free[j]] }
+
+    // A step in the free unknowns, as a step in all four.
+    fun full(step: DoubleArray): DoubleArray {
+        val out = DoubleArray(PARAMETERS.size)
+        free.forEachIndexed { j, i -> out[i] = step[j] }
+        return out
+    }
+
+    class Misfit(val residuals: DoubleArray, val jacobian: Array<DoubleArray>, val cost: Double)
+
+    fun misfit(p: DoubleArray): Misfit {
+        val (rho, fullJacobian) = predictedRanges(ships, p[0], p[1], p[2], p[3])
+        val jacobian = Array(fullJacobian.size) { i -> DoubleArray(free.size) { j -> fullJacobian[i][free[j]] } }
+        val residuals = DoubleArray(ranges.size) { i -> ranges[i] - rho[i] }
+        return Misfit(residuals, jacobian, residuals.sumOf { it * it })
+    }
+
+    var p = start
+    var current = misfit(p)
+    var damping = 1e-3
+    var converged = false
+    var iterations = 0
+    while (iterations < maxIterations) {
+        iterations += 1
+        // Gauss-Newton: linearise rho around p and solve for the step that
+        // best removes the residuals:  (J^T J) step = J^T residuals.
+        // Levenberg-Marquardt adds damping to the diagonal: small damping is
+        // a full Gauss-Newton step, large damping a short, cautious one.
+        val jtj = gram(current.jacobian)
+        val damped = Array(jtj.size) { i -> jtj[i].copyOf().also { it[i] += damping * jtj[i][i] } }
+        val step = solveSpd(damped, transposeTimes(current.jacobian, current.residuals))
+            ?: break // a direction with no information: cannot step
+        val stepM = sqrt(step.indices.sumOf { j -> (step[j] * metresPerUnit[j]).let { it * it } })
+        if (stepM < toleranceM) {
+            // The best step is negligible: we are at the minimum. (Checking
+            // before trying the step matters: at the minimum, rounding makes
+            // tiny steps look "not better", and rejecting them would only
+            // inflate the damping for no gain.)
+            converged = true
+            break
+        }
+        val candidate = DoubleArray(p.size) { i -> p[i] + full(step)[i] }
+        val trial = misfit(candidate)
+        if (trial.cost < current.cost) { // better: accept, and trust the linearisation more
+            p = candidate
+            current = trial
+            damping = max(damping / 10, 1e-12)
+        } else { // worse: reject, and take a shorter step next time
+            damping *= 10
+        }
+    }
+    return Solution(p, current.residuals, current.jacobian, current.cost, iterations, converged)
+}
+
+/**
+ * Find the release position that best fits the measured slant ranges.
+ *
+ * The fit is refined from a starting point on each side of the line through
+ * the stations, and the better result is returned. If the other side has a
+ * distinct minimum of its own, it is returned as [Fix.alternative]: with the
+ * stations nearly in a line it can fit almost as well.
+ *
+ * @param lats ship (transducer) latitudes in decimal degrees.
+ * @param lons ship longitudes in decimal degrees.
+ * @param slantRangesM measured slant range from each position, in metres.
+ * @param depthM depth of the release below the transducer, in metres. With
+ *     [fitDepth], only a starting guess: the water depth will do.
+ * @param fitDepth solve for the depth as well (needs at least 4 ranges).
+ * @param fitSoundSpeed solve for a factor k with measured range = k * true
+ *     distance (needs at least 4 ranges, 5 with [fitDepth]).
+ * @param maxIterations give up after this many refinement steps.
+ * @param toleranceM stop when a step moves the estimate less than this.
+ * @throws IllegalArgumentException for lists of different lengths, or too
+ *     few ranges for the unknowns.
+ */
+fun locate(
+    lats: List<Double>,
+    lons: List<Double>,
+    slantRangesM: List<Double>,
+    depthM: Double,
+    fitDepth: Boolean = false,
+    fitSoundSpeed: Boolean = false,
+    maxIterations: Int = 100,
+    toleranceM: Double = 1e-4,
+): Fix {
+    val ranges = slantRangesM.toDoubleArray()
+    require(lats.size == lons.size && lons.size == ranges.size) {
+        "lats, lons and slantRangesM must have the same length"
+    }
+    val free = listOf(0, 1) + (if (fitDepth) listOf(2) else listOf()) +
+        (if (fitSoundSpeed) listOf(3) else listOf())
+    val needed = max(MIN_STATIONS, free.size + 1)
+    require(ranges.size >= needed) {
+        val fitted = free.drop(2).map { PARAMETERS[it].replace("_", " ") }
+        val what = if (fitted.isEmpty()) "" else " to fit ${fitted.joinToString(" and ")}"
+        "need at least $needed ranges$what, got ${ranges.size}"
+    }
+
+    val frame = LocalFrame.centredOn(lats, lons)
+    val ships = Array(lats.size) { i ->
+        val (east, north, up) = frame.toLocal(lats[i], lons[i])
+        doubleArrayOf(east, north, up)
+    }
+
+    val (best, other) = firstEstimates(ships, ranges, depthM).toList()
+        .map { start ->
+            refine(ships, ranges, doubleArrayOf(start[0], start[1], depthM, 1.0), free, maxIterations, toleranceM)
+        }
+        .sortedBy { it.cost }
+
+    fun toFix(s: Solution, alternative: Fix? = null): Fix {
+        val release = releasePosition(s.p[0], s.p[1], s.p[2])
+        val (lat, lon, height) = frame.toGeographic(release[0], release[1], release[2])
+        return Fix(
+            lat = lat,
+            lon = lon,
+            depthM = -height,
+            residualsM = s.residuals,
+            iterations = s.iterations,
+            converged = s.converged,
+            covariance = inverseSpd(gram(s.jacobian)),
+            // Python's % 360 is Kotlin's mod(360.0) (chapter 13).
+            stationBearingsDeg = ships.map { ship ->
+                Math.toDegrees(atan2(ship[0] - s.p[0], ship[1] - s.p[1])).mod(360.0)
+            },
+            alternative = alternative,
+            parameters = free.map { PARAMETERS[it] },
+            soundSpeedFactor = s.p[3],
+        )
+    }
+
+    val distinct = hypot(best.p[0] - other.p[0], best.p[1] - other.p[1]) > SAME_MINIMUM_M
+    return toFix(best, if (distinct) toFix(other) else null)
+}
+
+/**
+ * Cholesky factor of a symmetric positive-definite matrix: the lower
+ * triangular L with L L^T = m, or null if m is (numerically) singular.
+ *
+ * Column by column, m[j][j] = sum_k L[j][k]² gives the diagonal and
+ * m[i][j] = sum_k L[i][k] L[j][k] the entries below it. A pivot that is not
+ * clearly positive means a direction the data say nothing about.
+ */
+internal fun cholesky(m: Array<DoubleArray>): Array<DoubleArray>? {
+    val n = m.size
+    val factor = Array(n) { DoubleArray(n) }
+    for (j in 0 until n) {
+        val pivot = m[j][j] - dot(factor[j], factor[j], j)
+        if (!(pivot > 1e-12 * m[j][j])) return null // also catches zero and NaN
+        factor[j][j] = sqrt(pivot)
+        for (i in j + 1 until n) {
+            factor[i][j] = (m[i][j] - dot(factor[i], factor[j], j)) / factor[j][j]
+        }
+    }
+    return factor
+}
+
+/**
+ * Solve m x = b for symmetric positive-definite m, or null if m is singular.
+ *
+ * With m = L L^T, solve L y = b from the top down, then L^T x = y from the
+ * bottom up: each row has only one new unknown.
+ */
+internal fun solveSpd(m: Array<DoubleArray>, b: DoubleArray): DoubleArray? {
+    val factor = cholesky(m) ?: return null
+    val n = b.size
+    val y = DoubleArray(n)
+    for (i in 0 until n) {
+        y[i] = (b[i] - dot(factor[i], y, i)) / factor[i][i]
+    }
+    val x = DoubleArray(n)
+    for (i in n - 1 downTo 0) {
+        var sum = 0.0
+        for (k in i + 1 until n) sum += factor[k][i] * x[k]
+        x[i] = (y[i] - sum) / factor[i][i]
+    }
+    return x
+}
+
+/**
+ * Inverse of a symmetric positive-definite matrix, column by column.
+ *
+ * Linearising around the solution, the unknowns' covariance is
+ * sigma² (J^T J)^-1 (see solver.py). A singular J^T J leaves a direction
+ * unconstrained: infinite variance.
+ */
+internal fun inverseSpd(m: Array<DoubleArray>): Array<DoubleArray> {
+    val n = m.size
+    val columns = (0 until n).map { k -> solveSpd(m, DoubleArray(n) { i -> if (i == k) 1.0 else 0.0 }) }
+    if (columns.any { it == null }) {
+        return Array(n) { DoubleArray(n) { Double.POSITIVE_INFINITY } }
+    }
+    return Array(n) { i -> DoubleArray(n) { k -> columns[k]!![i] } }
+}
+
+// --- Small vector and matrix helpers (NumPy does these in the Python) ------
+
+/** Sum of a[k] * b[k] for k below [count]: NumPy's `a[:count] @ b[:count]`. */
+private fun dot(a: DoubleArray, b: DoubleArray, count: Int = a.size): Double {
+    var sum = 0.0
+    for (k in 0 until count) sum += a[k] * b[k]
+    return sum
+}
+
+/** (x, y) . v for a two-element v. */
+private fun dot2(x: Double, y: Double, v: DoubleArray): Double = x * v[0] + y * v[1]
+
+/** J^T J for a matrix J given as rows: NumPy's `j.T @ j`. */
+private fun gram(j: Array<DoubleArray>): Array<DoubleArray> {
+    val cols = j[0].size
+    return Array(cols) { a -> DoubleArray(cols) { b -> j.sumOf { row -> row[a] * row[b] } } }
+}
+
+/** J^T v: NumPy's `j.T @ v`. */
+private fun transposeTimes(j: Array<DoubleArray>, v: DoubleArray): DoubleArray =
+    DoubleArray(j[0].size) { a -> j.indices.sumOf { i -> j[i][a] * v[i] } }
