@@ -55,8 +55,9 @@ class MapGeometryTest {
         val frame = LocalFrame(0.0, 77.36)
         val drop = frame.toGeographic(300.0, -400.0)
         val map = mapOf(exactRing(List(4) { 1.0 }), anchor = drop.lat to drop.lon)
-        assertEquals(300.0, map.anchor!!.east, 0.01)
-        assertEquals(-400.0, map.anchor!!.north, 0.01)
+        val anchor = map.anchor!!
+        assertEquals(300.0, anchor.east, 0.01)
+        assertEquals(-400.0, anchor.north, 0.01)
     }
 
     @Test
