@@ -8,8 +8,10 @@
 package io.github.pamol.releasefinder
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +28,11 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -38,9 +44,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.pamol.releasefinder.core.DmText
+import io.github.pamol.releasefinder.core.PositionFormat
 
 @Composable
 fun SurveyTab(
@@ -62,22 +71,26 @@ fun SurveyTab(
         Heading("Ship positions and ranges")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onOpenCsv) { Text("Open CSV") }
-            OutlinedButton(onClick = {
-                val example = SurveyForm.example()
-                onChange(form.copy(rows = example.rows, depthM = example.depthM, notices = emptyList()))
-            }) { Text("Example") }
-            OutlinedButton(onClick = {
-                onChange(form.copy(rows = SurveyForm.empty().rows, notices = emptyList()))
-            }) { Text("Clear") }
+            OutlinedButton(onClick = { onChange(form.withExample()) }) { Text("Example") }
+            OutlinedButton(onClick = { onChange(form.cleared()) }) { Text("Clear") }
         }
         form.notices.forEach { NoticeCard(it.kind, it.text) }
 
+        FormatChoice(form.format) { onChange(form.withFormat(it)) }
         Text(
-            "Positions in decimal degrees (12.5761) or degrees and minutes with a " +
-                "space between them (12 34.567); minus for south and west.",
+            when (form.format) {
+                PositionFormat.DECIMAL ->
+                    "Decimal degrees (12.5761); minus for south and west. If the keypad " +
+                        "has no minus key, use degrees and minutes."
+                PositionFormat.DEGREES_MINUTES ->
+                    "Whole degrees, then minutes (34.567); tap N or E to switch to S or W."
+            },
             style = MaterialTheme.typography.bodySmall,
         )
-        ShipTable(form, onChange)
+        when (form.format) {
+            PositionFormat.DECIMAL -> ShipTable(form, onChange)
+            PositionFormat.DEGREES_MINUTES -> ShipCards(form, onChange)
+        }
 
         form.rowProblems()?.let { NoticeCard(Notice.Kind.WARNING, it) }
         form.rowCountWarning()?.let { NoticeCard(Notice.Kind.WARNING, it) }
@@ -121,14 +134,26 @@ fun SurveyTab(
             onCheckedChange = { onChange(form.copy(anchorOn = it)) },
         )
         if (form.anchorOn) {
-            NumberField(
-                form.anchorLat, { onChange(form.copy(anchorLat = it)) }, "Latitude", form.anchorLatError(),
-                help = "e.g. 12.5761 or 12 34.567; minus for south",
-            )
-            NumberField(
-                form.anchorLon, { onChange(form.copy(anchorLon = it)) }, "Longitude", form.anchorLonError(),
-                help = "e.g. 77.3760 or 77 22.559; minus for west",
-            )
+            when (form.format) {
+                PositionFormat.DECIMAL -> {
+                    NumberField(
+                        form.anchorLat, { onChange(form.copy(anchorLat = it)) }, "Latitude", form.anchorLatError(),
+                        help = "e.g. 12.5761; minus for south",
+                    )
+                    NumberField(
+                        form.anchorLon, { onChange(form.copy(anchorLon = it)) }, "Longitude", form.anchorLonError(),
+                        help = "e.g. 77.3760; minus for west",
+                    )
+                }
+                PositionFormat.DEGREES_MINUTES -> {
+                    AnchorDm("Latitude", form.anchorLatDm, LAT_SIDES, form.anchorLatError()) {
+                        onChange(form.copy(anchorLatDm = it))
+                    }
+                    AnchorDm("Longitude", form.anchorLonDm, LON_SIDES, form.anchorLonError()) {
+                        onChange(form.copy(anchorLonDm = it))
+                    }
+                }
+            }
         }
 
         Button(onClick = onLocate, modifier = Modifier.fillMaxWidth()) { Text("Locate") }
@@ -180,16 +205,158 @@ private fun ShipTable(form: SurveyForm, onChange: (SurveyForm) -> Unit) {
     }
 }
 
+/** "Positions in": decimal degrees, or degrees and minutes, side by side. */
+@Composable
+private fun FormatChoice(format: PositionFormat, onSelect: (PositionFormat) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Positions in", style = MaterialTheme.typography.labelLarge)
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            PositionFormat.entries.forEachIndexed { i, option ->
+                SegmentedButton(
+                    selected = option == format,
+                    onClick = { onSelect(option) },
+                    shape = SegmentedButtonDefaults.itemShape(i, PositionFormat.entries.size),
+                ) { Text(option.label) }
+            }
+        }
+    }
+}
+
+/** The letters and words of a hemisphere toggle: positive side first. */
+private class Sides(val letters: Pair<String, String>, val words: Pair<String, String>, val name: String)
+
+private val LAT_SIDES = Sides("N" to "S", "north" to "south", "latitude")
+private val LON_SIDES = Sides("E" to "W", "east" to "west", "longitude")
+
+/**
+ * The ship table in degrees and minutes: a card per ship, latitude on the
+ * first line with the slant range, longitude on the second with the delete
+ * button. Whole degrees, minutes and a hemisphere toggle, so no position
+ * needs a space or a minus key.
+ */
+@Composable
+private fun ShipCards(form: SurveyForm, onChange: (SurveyForm) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Spacer(Modifier.width(20.dp))
+            Text("Degrees", Modifier.weight(0.8f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium)
+            Text("Minutes", Modifier.weight(1.2f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium)
+            Spacer(Modifier.width(48.dp)) // above the hemisphere toggles
+            Text("Range (km)", Modifier.weight(1f).clearAndSetSemantics {}, style = MaterialTheme.typography.labelMedium)
+        }
+        form.rows.forEachIndexed { i, row ->
+            val name = "Row ${i + 1}"
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    DmLine(i + 1, row.latDm, LAT_SIDES, name, { onChange(form.withRow(i, row.copy(latDm = it))) }) {
+                        Cell(row.rangeKm, "$name, slant range in kilometres", Modifier.weight(1f)) {
+                            onChange(form.withRow(i, row.copy(rangeKm = it)))
+                        }
+                    }
+                    DmLine(null, row.lonDm, LON_SIDES, name, { onChange(form.withRow(i, row.copy(lonDm = it))) }) {
+                        Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center) {
+                            IconButton(
+                                onClick = { onChange(form.withoutRow(i)) },
+                                modifier = Modifier.semantics { contentDescription = "Delete row ${i + 1}" },
+                            ) { Text("✕") }
+                        }
+                    }
+                }
+            }
+        }
+        TextButton(onClick = { onChange(form.withNewRow()) }) { Text("Add row") }
+    }
+}
+
+/** One line of a ship card: [number] (or a gap), degrees, minutes, hemisphere, then [end]. */
+@Composable
+private fun DmLine(
+    number: Int?,
+    dm: DmText,
+    sides: Sides,
+    name: String,
+    onDmChange: (DmText) -> Unit,
+    end: @Composable RowScope.() -> Unit,
+) {
+    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(number?.toString() ?: "", Modifier.width(20.dp), style = MaterialTheme.typography.labelMedium)
+        Cell(dm.degrees, "$name, ${sides.name} degrees", Modifier.weight(0.8f), KeyboardType.Number) {
+            onDmChange(dm.copy(degrees = it))
+        }
+        Cell(dm.minutes, "$name, ${sides.name} minutes", Modifier.weight(1.2f)) {
+            onDmChange(dm.copy(minutes = it))
+        }
+        SideToggle(dm.positive, sides, "$name, ${sides.name} hemisphere") { onDmChange(dm.copy(positive = it)) }
+        end()
+    }
+}
+
+/**
+ * A hemisphere toggle: shows N (or E) and flips to S (or W) when tapped.
+ * Screen readers hear [name] and the hemisphere ("north").
+ */
+@Composable
+private fun SideToggle(positive: Boolean, sides: Sides, name: String, onChange: (Boolean) -> Unit) {
+    OutlinedButton(
+        onClick = { onChange(!positive) },
+        modifier = Modifier.width(48.dp).semantics {
+            contentDescription = name
+            stateDescription = if (positive) sides.words.first else sides.words.second
+        },
+        contentPadding = PaddingValues(0.dp),
+    ) { Text(if (positive) sides.letters.first else sides.letters.second) }
+}
+
+/** The anchor-drop latitude or longitude in degrees and minutes, with its error or help under it. */
+@Composable
+private fun AnchorDm(label: String, dm: DmText, sides: Sides, error: String?, onChange: (DmText) -> Unit) {
+    Column {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedTextField(
+                value = dm.degrees,
+                onValueChange = { onChange(dm.copy(degrees = it)) },
+                modifier = Modifier.weight(1f),
+                label = { Text("$label (°)") },
+                singleLine = true,
+                isError = error != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
+            )
+            OutlinedTextField(
+                value = dm.minutes,
+                onValueChange = { onChange(dm.copy(minutes = it)) },
+                modifier = Modifier.weight(1.4f),
+                label = { Text("Minutes (')") },
+                singleLine = true,
+                isError = error != null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+            )
+            SideToggle(dm.positive, sides, "Anchor ${sides.name} hemisphere") { onChange(dm.copy(positive = it)) }
+        }
+        Text(
+            error ?: "Whole degrees, then minutes",
+            Modifier.padding(start = 16.dp, top = 4.dp),
+            color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
 /** A narrow number field for the ship table, with [name] for screen readers. */
 @Composable
-private fun Cell(value: String, name: String, modifier: Modifier, onValueChange: (String) -> Unit) {
+private fun Cell(
+    value: String,
+    name: String,
+    modifier: Modifier,
+    keyboardType: KeyboardType = KeyboardType.Decimal,
+    onValueChange: (String) -> Unit,
+) {
     OutlinedTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = modifier.semantics { contentDescription = name },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Next),
     )
 }
 

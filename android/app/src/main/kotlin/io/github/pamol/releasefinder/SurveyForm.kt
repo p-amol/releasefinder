@@ -107,6 +107,17 @@ data class SurveyForm(
 
     fun withoutRow(index: Int) = copy(rows = rows.filterIndexed { i, _ -> i != index })
 
+    /** The example survey's rows and depth, in this form's position format. */
+    fun withExample(): SurveyForm {
+        val example = example()
+        return withFormat(PositionFormat.DECIMAL)
+            .copy(rows = example.rows, depthM = example.depthM, notices = emptyList())
+            .withFormat(format)
+    }
+
+    /** An empty table, keeping the depth, the options and the format. */
+    fun cleared() = copy(rows = empty().rows, notices = emptyList())
+
     /** The table as core's checkRows wants it: column name to cell text, in the current format. */
     private fun table(): List<Map<String, String>> = rows.map {
         when (format) {

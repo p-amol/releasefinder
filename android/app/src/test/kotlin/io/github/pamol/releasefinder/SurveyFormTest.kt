@@ -139,6 +139,21 @@ class SurveyFormTest {
         assertEquals(listOf(RowText()), SurveyForm.empty().copy(rows = emptyList()).withNewRow().rows)
     }
 
+    /** Example and Clear keep the format: the example is converted, not left blank. */
+    @Test
+    fun exampleAndClearKeepTheFormat() {
+        val dm = SurveyForm.empty().copy(depthM = "100").withFormat(PositionFormat.DEGREES_MINUTES)
+        val example = dm.withExample()
+        assertEquals(PositionFormat.DEGREES_MINUTES, example.format)
+        assertEquals(DmText("0", "0.5203", false), example.rows[0].latDm)
+        assertEquals("4744", example.depthM)
+        assertEquals(3, example.stations().size)
+        val cleared = example.cleared()
+        assertEquals(PositionFormat.DEGREES_MINUTES, cleared.format)
+        assertEquals(SurveyForm.empty().rows, cleared.rows)
+        assertEquals("4744", cleared.depthM)
+    }
+
     @Test
     fun anchorInDegreesAndMinutes() {
         val form = SurveyForm.example().withFormat(PositionFormat.DEGREES_MINUTES)
