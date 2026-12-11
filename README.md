@@ -57,10 +57,10 @@ locate the release poorly in the horizontal.
 
 ### Using the apps
 
-- **The Android app is a debug build only.** There is no signed release
-  build yet; install it from Android Studio or with `./gradlew installDebug`
-  (see [android/README.md](android/README.md)), or allow the debug APK to be
-  installed on the phone.
+- **The Android app is not on Google Play.** Install a signed release APK
+  built by the team (see "Release build" in
+  [android/README.md](android/README.md)); the phone has to allow installing
+  apps from that source. Updates must be signed with the same release key.
 - **Decimal degrees on a phone need a minus key** for south and west, and
   some phone keyboards leave it off their number keypad. Use **Positions
   in: Degrees and minutes**, which has N/S and E/W toggles instead.

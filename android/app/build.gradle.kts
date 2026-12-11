@@ -7,6 +7,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The release signing key and its passwords stay outside the repository.
+// They are Gradle properties: on your computer in ~/.gradle/gradle.properties,
+// on CI as environment variables ORG_GRADLE_PROJECT_<name>. Without all four
+// the release build is made unsigned, so the build never fails for lack of
+// them. See chapter 21 of the guide.
+val releaseSigning = listOf(
+    "releasefinderStoreFile", // absolute path of the .jks key store
+    "releasefinderStorePassword",
+    "releasefinderKeyAlias",
+    "releasefinderKeyPassword",
+).associateWith { providers.gradleProperty(it).orNull }
+
 android {
     // Package of the generated R class (resource ids) and BuildConfig.
     namespace = "io.github.pamol.releasefinder"
@@ -26,6 +38,24 @@ android {
         targetSdk = 37
         versionCode = 2
         versionName = "0.1.1"
+    }
+
+    signingConfigs {
+        if (releaseSigning.values.all { it != null }) {
+            create("release") {
+                storeFile = file(releaseSigning.getValue("releasefinderStoreFile")!!)
+                storePassword = releaseSigning.getValue("releasefinderStorePassword")
+                keyAlias = releaseSigning.getValue("releasefinderKeyAlias")
+                keyPassword = releaseSigning.getValue("releasefinderKeyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Signed with the release key when it is configured (see above).
+            signingConfig = signingConfigs.findByName("release")
+        }
     }
 
     buildFeatures {
