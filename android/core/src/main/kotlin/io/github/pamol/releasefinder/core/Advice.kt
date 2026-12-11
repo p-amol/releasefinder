@@ -30,13 +30,26 @@ fun formatLatDm(lat: Double): String = degreesMinutes(lat, "N", "S")
 /** A longitude in degrees and minutes, 77°21.7668'E. */
 fun formatLonDm(lon: Double): String = degreesMinutes(lon, "E", "W")
 
-private fun degreesMinutes(value: Double, positive: String, negative: String): String {
+/** Whole degrees, minutes, and whether north or east (rather than south or west). */
+data class DegreesMinutes(val degrees: Int, val minutes: Double, val positive: Boolean)
+
+/**
+ * Decimal degrees split into whole degrees and minutes: -0.5 is (0, 30.0,
+ * false), half a degree south or west. The minutes are rounded to four
+ * decimals (about 0.2 m), the precision the app shows. Python:
+ * split_degrees_minutes().
+ */
+fun splitDegreesMinutes(value: Double): DegreesMinutes {
     // Round the minutes first, so that 59.99999' becomes the next degree.
     // BigDecimal(x) is the double's exact value, rounded as Python's round().
     val total = BigDecimal(abs(value) * 60).setScale(4, RoundingMode.HALF_EVEN).toDouble()
     val degrees = floor(total / 60).toInt()
-    val minutes = total - degrees * 60
-    return "$degrees°${String.format(Locale.ROOT, "%07.4f", minutes)}'${if (value >= 0) positive else negative}"
+    return DegreesMinutes(degrees, total - degrees * 60, value >= 0)
+}
+
+private fun degreesMinutes(value: Double, positive: String, negative: String): String {
+    val (degrees, minutes, isPositive) = splitDegreesMinutes(value)
+    return "$degrees°${String.format(Locale.ROOT, "%07.4f", minutes)}'${if (isPositive) positive else negative}"
 }
 
 /** Horizontal distance (m) from the release to each ship position. */

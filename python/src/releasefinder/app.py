@@ -66,6 +66,34 @@ def parse_coordinate(raw):
     return None, f"'{text}' is not a position ({POSITION_HINT})"
 
 
+WHOLE = re.compile(r"\d+")
+UNSIGNED = re.compile(r"\d+\.?\d*|\.\d+")
+
+
+def join_degrees_minutes(degrees_text, minutes_text, positive):
+    """
+    A latitude or longitude in decimal degrees from separate degrees and
+    minutes fields and a hemisphere (positive: north or east). Neither field
+    has a sign: the hemisphere gives it, so 0 and 30 in the south is -0.5.
+
+    Returns:
+        (value, None), or (None, reason) as parse_coordinate does.
+    """
+    degrees_text, minutes_text = degrees_text.strip(), minutes_text.strip()
+    if not WHOLE.fullmatch(degrees_text):
+        return None, (
+            f"degrees '{degrees_text}' are not a whole number "
+            "(write the rest as minutes)"
+        )
+    if not UNSIGNED.fullmatch(minutes_text):
+        return None, f"minutes '{minutes_text}' are not a number"
+    minutes = float(minutes_text)
+    if minutes >= 60:
+        return None, f"has {minutes:g} minutes; minutes must be below 60"
+    value = int(degrees_text) + minutes / 60
+    return (value if positive else -value), None
+
+
 def _is_missing(value):
     """An empty cell: nothing, NaN, or only spaces."""
     if isinstance(value, str):
@@ -221,12 +249,21 @@ def format_lon(lon):
     return f"{abs(lon):.6f}°{'E' if lon >= 0 else 'W'}"
 
 
-def _format_degrees_minutes(value, positive, negative):
+def split_degrees_minutes(value):
+    """
+    Decimal degrees as (whole degrees, minutes, positive): -0.5 is
+    (0, 30.0, False), half a degree south or west. The minutes are rounded to
+    four decimals (about 0.2 m), the precision the app shows.
+    """
     # Round the minutes first, so that 59.99999' becomes the next degree.
     minutes = round(abs(value) * 60, 4)
     degrees = int(minutes // 60)
-    minutes -= degrees * 60
-    return f"{degrees}°{minutes:07.4f}'{positive if value >= 0 else negative}"
+    return degrees, minutes - degrees * 60, value >= 0
+
+
+def _format_degrees_minutes(value, positive, negative):
+    degrees, minutes, is_positive = split_degrees_minutes(value)
+    return f"{degrees}°{minutes:07.4f}'{positive if is_positive else negative}"
 
 
 def format_lat_dm(lat):

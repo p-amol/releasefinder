@@ -70,6 +70,32 @@ fun parseCoordinate(raw: String): Coordinate {
     return Coordinate(null, "'$text' is not a position ($POSITION_HINT)")
 }
 
+private val WHOLE = Regex("""\d+""")
+private val UNSIGNED = Regex("""\d+\.?\d*|\.\d+""")
+
+/**
+ * A latitude or longitude from separate degrees and minutes fields and a
+ * hemisphere ([positive]: north or east). Neither field has a sign: the
+ * hemisphere gives it, so 0 and 30 in the south is -0.5. Python:
+ * join_degrees_minutes().
+ */
+fun joinDegreesMinutes(degreesText: String, minutesText: String, positive: Boolean): Coordinate {
+    val degrees = degreesText.trim()
+    val minutesTrimmed = minutesText.trim()
+    if (!WHOLE.matches(degrees)) {
+        return Coordinate(null, "degrees '$degrees' are not a whole number (write the rest as minutes)")
+    }
+    if (!UNSIGNED.matches(minutesTrimmed)) {
+        return Coordinate(null, "minutes '$minutesTrimmed' are not a number")
+    }
+    val minutes = minutesTrimmed.toDouble()
+    if (minutes >= 60) {
+        return Coordinate(null, "has ${general(minutes)} minutes; minutes must be below 60")
+    }
+    val value = degrees.toInt() + minutes / 60
+    return Coordinate(if (positive) value else -value, null)
+}
+
 /**
  * A number the way Python's f"{x:g}" shows it, for the usual cases: 95, not
  * 95.0; 4.76 as it is.

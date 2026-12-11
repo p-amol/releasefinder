@@ -55,6 +55,22 @@ class AdviceTest {
         assertEquals("11°00.0000'N", formatLatDm(10.9999999))
     }
 
+    /** Python: test_split_degrees_minutes. */
+    @Test
+    fun splitDegreesMinutes() {
+        fun check(value: Double, degrees: Int, minutes: Double, positive: Boolean) {
+            val split = splitDegreesMinutes(value)
+            assertEquals(degrees, split.degrees, "degrees of $value")
+            assertEquals(minutes, split.minutes, 1e-9, "minutes of $value")
+            assertEquals(positive, split.positive, "side of $value")
+        }
+        check(12 + 34.567 / 60, 12, 34.567, true)
+        check(-0.5, 0, 30.0, false) // south or west of zero keeps its side
+        check(-77.25, 77, 15.0, false)
+        check(10.9999999, 11, 0.0, true) // 59.99999' carries to the next degree
+        check(0.0, 0, 0.0, true)
+    }
+
     @Test
     fun positionsHaveHemispheresAndSixDecimals() {
         assertEquals("0.008671°S", formatLat(-0.008671))

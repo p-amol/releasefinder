@@ -12,6 +12,9 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import java.io.File
+import java.util.Locale
+import java.util.SplittableRandom
+import kotlin.math.abs
 
 /**
  * Ports of the table tests in python/tests/test_app.py, same names in
@@ -207,6 +210,63 @@ class SurveyCsvTest {
         val coordinate = parseCoordinate(text)
         assertNull(coordinate.value)
         assertTrue(reason in coordinate.reason!!, coordinate.reason)
+    }
+
+    /** Python: test_join_degrees_minutes. */
+    @ParameterizedTest(name = "\"{0}\" \"{1}\" {2}")
+    @CsvSource(
+        delimiter = '|',
+        ignoreLeadingAndTrailingWhitespace = false,
+        value = [
+            "12|34.567|true|12.576116666666667",
+            "0|30|false|-0.5", // the equator case: no -0 needed
+            " 7 | 05.5 |true|7.0916666666666667",
+            "12|.5|false|-12.008333333333333",
+            "180|0|false|-180.0",
+        ],
+    )
+    fun joinDegreesMinutes(degrees: String, minutes: String, positive: Boolean, expected: Double) {
+        val coordinate = joinDegreesMinutes(degrees, minutes, positive)
+        assertNull(coordinate.reason)
+        assertEquals(expected, coordinate.value!!, 1e-12)
+    }
+
+    /** Python: test_join_degrees_minutes_explains_what_it_cannot_read. */
+    @ParameterizedTest(name = "\"{0}\" \"{1}\"")
+    @CsvSource(
+        delimiter = '|',
+        quoteCharacter = '"', // the reasons contain apostrophes
+        emptyValue = "",
+        value = [
+            "12.5 | 30 | degrees '12.5' are not a whole number",
+            "-12 | 30 | degrees '-12' are not a whole number", // the toggle signs
+            "\"\" | 30 | degrees '' are not a whole number",
+            "12 | -3 | minutes '-3' are not a number",
+            "12 | \"\" | minutes '' are not a number",
+            "12 | 60 | has 60 minutes; minutes must be below 60",
+        ],
+    )
+    fun joinDegreesMinutesExplainsWhatItCannotRead(degrees: String, minutes: String, reason: String) {
+        val coordinate = joinDegreesMinutes(degrees, minutes, true)
+        assertNull(coordinate.value)
+        assertTrue(reason in coordinate.reason!!, coordinate.reason)
+    }
+
+    /**
+     * Decimal → degrees and minutes → decimal, as when the switch is flipped.
+     * Python: test_switching_format_keeps_positions_to_a_tenth_of_a_metre.
+     */
+    @Test
+    fun switchingFormatKeepsPositionsToATenthOfAMetre() {
+        val rng = SplittableRandom(1)
+        repeat(10_000) {
+            val value = rng.nextDouble(-180.0, 180.0)
+            val (degrees, minutes, positive) = splitDegreesMinutes(value)
+            val back = joinDegreesMinutes("$degrees", String.format(Locale.ROOT, "%.4f", minutes), positive)
+            assertNull(back.reason)
+            // Half of 0.0001 minute is 1/1 200 000 of a degree: under 0.1 m.
+            assertTrue(abs(back.value!! - value) <= 0.5e-4 / 60 + 1e-12, "$value came back as ${back.value}")
+        }
     }
 
     @Test
