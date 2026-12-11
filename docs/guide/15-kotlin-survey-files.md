@@ -127,8 +127,9 @@ and a space key, and tapping them really types `-0 00.52026` into a cell.
 This was checked by tapping the on-screen keys. `adb shell input text`
 would not do: it skips the keyboard, so it cannot show whether the keypad
 lets a space through. Other makers' keyboards may lack the space key on
-their number keypad; if yours does, tell us, and those fields can switch to
-a full keyboard.
+their number keypad; the **Degrees and minutes** format (chapter 20) types
+degrees and minutes in separate fields, so it needs neither space nor
+minus.
 
 ## Testing it
 

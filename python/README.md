@@ -55,8 +55,12 @@ One row per ship position, entered in the app or uploaded as CSV:
 | `Latitude`, `Longitude` | Ship (transducer) position, in decimal degrees (`12.576117`) or degrees and minutes separated by a space (`12 34.567`); minus for south and west |
 | `Distance (km)` | Measured slant range from the transducer to the release |
 
-The anchor-drop position takes either format too, and the result is shown in
-both.
+In the app, **Positions in** chooses how positions are typed: decimal
+degrees, or degrees and minutes in separate columns with an N/S and E/W
+choice (no space or minus sign needed). A file in degrees and minutes opens
+in that format. The anchor-drop position follows the same choice, and the
+result is shown in both formats. Switching formats can change the last
+decimal digit (at most 0.1 m): see [Known issues](../README.md#known-issues).
 
 The release depth is entered once in the app (water depth minus the release's
 height above the seabed minus the transducer depth), or fitted from the ranges.

@@ -5,11 +5,14 @@ The Kotlin Android app (roadmap step 3). The maths is ported into the
 geometry warnings, reading survey CSV files, and the advice). The app has
 a Survey tab (ship table, depth, options, Open CSV, survey guidance) and a
 Result tab (position, uncertainty, warnings, advice, map, per-ship
-misfits, Save CSV and Share CSV). Positions are entered in decimal degrees
-(`12.576117`) or degrees and minutes (`12 34.567`, minus for south and
-west), and the result shows both. Chapters
+misfits, Save CSV and Share CSV). **Positions in** chooses how positions
+are typed: decimal degrees (`12.576117`, minus for south and west), or
+degrees and minutes in separate fields with an N/S and E/W toggle, which
+needs neither a space nor a minus key on the keypad. The result shows both
+formats. Switching can change the last decimal digit (at most 0.1 m): see
+[Known issues](../README.md#known-issues). Chapters
 [12](../docs/guide/12-android-project.md) to
-[19](../docs/guide/19-android-save-share.md) of the guide explain the files.
+[20](../docs/guide/20-position-format.md) of the guide explain the files.
 
 | Module | Contents |
 |---|---|

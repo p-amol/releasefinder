@@ -34,6 +34,20 @@ Range from positions spread around the drop site, ideally on a circle with a
 radius of more than 1.5 × the water depth. Ranges taken close to overhead
 locate the release poorly in the horizontal.
 
+## Known issues
+
+- **Switching the position format can change the last decimal digit.**
+  When the table is switched from decimal degrees to degrees and minutes,
+  positions are rounded to 4 decimals of a minute (about 0.2 m); switching
+  back gives 6 decimals of a degree. A decimal position can come back one
+  unit different in its sixth decimal, at most 0.1 m: `-0.008671` becomes
+  `-0.008672`. This happens once; switching again changes nothing.
+  Positions typed in degrees and minutes always come back as typed. A fix
+  computed after switching can differ by about 0.1 m too, far below the
+  usual range errors. To keep every digit, type positions in the format
+  your GPS shows and stay in it. Details in
+  [guide chapter 20](docs/guide/20-position-format.md).
+
 ## License
 
 MIT. See [LICENSE](LICENSE).

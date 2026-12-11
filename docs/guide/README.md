@@ -33,6 +33,7 @@ from the `python/` folder with `.venv/bin/python`.
 | 17 | [The Result tab](17-android-result-tab.md) | Always the current survey (`remember(form)`), sealed outcomes, the Python app's numbers word for word |
 | 18 | [The map, drawn by hand](18-android-map.md) | Map geometry in metres, round-degree grid lines, drawing on a Compose `Canvas`, what tests do not see |
 | 19 | [Saving and sharing the results](19-android-save-share.md) | The export CSV as in the Streamlit app, `CreateDocument`, the Share sheet and why a `FileProvider` |
+| 20 | [Choosing the position format](20-position-format.md) | The decimal / degrees-and-minutes switch in both apps: a second table layout, where converting rounds, replacing a Streamlit editor's table, fitting a phone card |
 | – | [Glossary](glossary.md) | Short definitions of every term used |
 
 If you only have an hour, read chapters 1, 4 and 5.
