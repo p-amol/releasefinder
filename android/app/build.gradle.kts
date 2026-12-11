@@ -24,8 +24,8 @@ android {
         minSdk = 26
         // The Android version whose behaviour the app has been tested with.
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     buildFeatures {

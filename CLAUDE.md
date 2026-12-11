@@ -2,8 +2,8 @@
 
 Locates an acoustic release on the seafloor from ship slant ranges. Python is
 the tested reference implementation; the Kotlin Android app (`android/`)
-must agree with it on the shared cases in `testdata/`. Version 0.1.0 is
-released (tag `v0.1.0`): the roadmap's plan is done. `docs/roadmap.md` keeps
+must agree with it on the shared cases in `testdata/`. The roadmap's plan is
+done and released (tags `v0.1.0` onward; releases in `CHANGELOG.md`). `docs/roadmap.md` keeps
 the original review and the unscheduled future ideas; current known issues
 are in `README.md`.
 

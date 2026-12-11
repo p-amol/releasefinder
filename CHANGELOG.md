@@ -6,6 +6,8 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-11
+
 ### Fixed
 
 - Desktop app: an anchor-drop position typed in, then hidden by unticking
@@ -183,5 +185,6 @@ All notable changes to `releasefinder` are documented in this file. The format i
   (`pyarrow!=25.0.0`); a test runs the app in a fresh process to catch such
   crashes.
 
-[Unreleased]: https://github.com/p-amol/releasefinder/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/p-amol/releasefinder/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/p-amol/releasefinder/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/p-amol/releasefinder/releases/tag/v0.1.0
