@@ -21,11 +21,11 @@ Gradle builds the same code in two **build types**:
 | Made by | `assembleDebug`, `installDebug`, Android Studio's Run | `assembleRelease` |
 | Debuggable | yes: a debugger can attach and inspect it | no |
 | Signed with | a debug key Android Studio made on this computer (`~/.android/debug.keystore`) | the team's release key |
-| Size here | 12.6 MB | 8.8 MB |
+| Size here | 12.6 MB | 8.8 MB before shrinking, 1.3 MB after |
 
 The release build is smaller even before any shrinking, because the debug
 build carries extra code and data for debugging and for Android Studio's
-previews.
+previews. Chapter 22 explains the shrinking (R8).
 
 ## What the signature is for
 
