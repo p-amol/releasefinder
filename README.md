@@ -17,6 +17,19 @@ the anchor-drop position.
 | `testdata/` | Survey cases with expected results, shared by the Python and Kotlin test suites so the two stay in agreement. |
 | `docs/` | Roadmap, and a [guide to the code](docs/guide/README.md) that explains the methods step by step. |
 
+## Install the Android app
+
+Download the APK from the
+**[latest release](https://github.com/p-amol/releasefinder/releases/latest)**
+(`releasefinder-<version>.apk`, about 1.3 MB) on the phone and open it.
+Android asks once to allow installing apps from the browser or file manager
+used; allow it, then choose **Install**. The app needs no internet at sea.
+
+Each new release installs over the last one as an update. A phone with a
+debug build from Android Studio must uninstall it once first, because the
+two are signed with different keys. The release notes give the signing
+certificate's SHA-256 fingerprint, to check a copy received some other way.
+
 ## Python quick start
 
 ```bash
@@ -57,10 +70,11 @@ locate the release poorly in the horizontal.
 
 ### Using the apps
 
-- **The Android app is not on Google Play.** Install a signed release APK
-  built by the team (see "Release build" in
-  [android/README.md](android/README.md)); the phone has to allow installing
-  apps from that source. Updates must be signed with the same release key.
+- **The Android app is not on Google Play.** Install the signed APK from
+  the [latest release](https://github.com/p-amol/releasefinder/releases/latest)
+  (see [Install the Android app](#install-the-android-app)); the phone has
+  to allow installing apps from that source. Updates must be signed with
+  the same release key.
 - **Decimal degrees on a phone need a minus key** for south and west, and
   some phone keyboards leave it off their number keypad. Use **Positions
   in: Degrees and minutes**, which has N/S and E/W toggles instead.
