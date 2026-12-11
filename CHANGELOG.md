@@ -6,6 +6,8 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-11
+
 ### Added
 
 - Python package `releasefinder` with the Streamlit app, imported from the
@@ -174,3 +176,6 @@ All notable changes to `releasefinder` are documented in this file. The format i
   the 3-D view, with pyarrow 25.0.0 installed. That release is now excluded
   (`pyarrow!=25.0.0`); a test runs the app in a fresh process to catch such
   crashes.
+
+[Unreleased]: https://github.com/p-amol/releasefinder/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/p-amol/releasefinder/releases/tag/v0.1.0
