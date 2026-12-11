@@ -36,6 +36,34 @@ locate the release poorly in the horizontal.
 
 ## Known issues
 
+### Limits of the method
+
+- **Positions must be the transducer's.** Neither app corrects for the
+  distance between the GPS antenna and the transducer, often tens of
+  metres. Correct the positions before entering them, or the fix is off by
+  about that offset (see "Survey guidance" in the apps).
+- **The error ellipse covers random range errors only.** A wrong depth,
+  sound speed or antenna offset moves the fix without enlarging the
+  ellipse, so the true error can be larger than the ellipse shows. See
+  [guide chapter 6](docs/guide/06-uncertainty.md).
+- **Sound is taken to travel in straight lines at one speed.** Real sound
+  bends with the water's sound-speed profile, most on long, slanting
+  ranges. "Fit a sound-speed factor" corrects an overall scale error in
+  the ranges, not the bending.
+- **One release depth for the whole survey.** On a sloping seabed the
+  depth at the release can differ from the sounding at the anchor drop,
+  and a depth error moves the fix. Fitting a seabed slope to soundings is
+  a future idea in the [roadmap](docs/roadmap.md).
+
+### Using the apps
+
+- **The Android app is a debug build only.** There is no signed release
+  build yet; install it from Android Studio or with `./gradlew installDebug`
+  (see [android/README.md](android/README.md)), or allow the debug APK to be
+  installed on the phone.
+- **Decimal degrees on a phone need a minus key** for south and west, and
+  some phone keyboards leave it off their number keypad. Use **Positions
+  in: Degrees and minutes**, which has N/S and E/W toggles instead.
 - **Switching the position format can change the last decimal digit.**
   When the table is switched from decimal degrees to degrees and minutes,
   positions are rounded to 4 decimals of a minute (about 0.2 m); switching
