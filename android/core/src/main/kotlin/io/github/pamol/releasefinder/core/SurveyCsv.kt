@@ -10,6 +10,8 @@
  */
 package io.github.pamol.releasefinder.core
 
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -20,6 +22,27 @@ const val OLD_DEPTH_COLUMN = "Depth (km)" // per-row depth, from the earlier ver
 const val EXAMPLE_DEPTH_M = 4744.0
 
 private val LIMITS = mapOf("Latitude" to Pair(-90.0, 90.0), "Longitude" to Pair(-180.0, 180.0))
+/**
+ * The two ways the table shows positions. In degrees and minutes each
+ * position takes three columns: whole degrees, minutes, and the hemisphere,
+ * which alone gives the sign (no minus key needed, and 0 30 S is not "-0").
+ * Python: DECIMAL_FORMAT, DM_FORMAT.
+ */
+enum class PositionFormat(val label: String) {
+    DECIMAL("Decimal degrees"),
+    DEGREES_MINUTES("Degrees and minutes"),
+}
+
+/** The columns of one position in degrees and minutes, and its side letters. */
+data class DmPart(val degrees: String, val minutes: String, val side: String, val positive: String, val negative: String)
+
+val DM_PARTS = mapOf(
+    "Latitude" to DmPart("Lat deg", "Lat min", "N/S", "N", "S"),
+    "Longitude" to DmPart("Lon deg", "Lon min", "E/W", "E", "W"),
+)
+val DM_COLUMNS = DM_PARTS.values.flatMap { listOf(it.degrees, it.minutes, it.side) } + COLUMNS[2]
+private val SIDE_COLUMNS = DM_PARTS.values.map { it.side }
+
 const val SHOWN_PROBLEMS = 10 // list at most this many skipped rows by name
 
 /** One ping: where the ship was, and the slant range it measured. */
@@ -96,6 +119,64 @@ fun joinDegreesMinutes(degreesText: String, minutesText: String, positive: Boole
     return Coordinate(if (positive) value else -value, null)
 }
 
+/** [value] to at most [places] decimals, without trailing zeros: 30, 12.5. */
+fun roundedText(value: Double, places: Int): String =
+    // BigDecimal(x) is the double's exact value, rounded as Python's format();
+    // it has no negative zero, so -0.0000001 is "0" as in Python.
+    BigDecimal(value).setScale(places, RoundingMode.HALF_EVEN).stripTrailingZeros().toPlainString()
+
+/** Degrees and minutes fields as typed, and the side ([positive]: north or east). */
+data class DmText(val degrees: String = "", val minutes: String = "", val positive: Boolean = true)
+
+/**
+ * The degrees, minutes and side to show for a position written either way,
+ * when the table is switched to degrees and minutes. Degrees and minutes
+ * are kept as written; decimal degrees are converted, to four decimals of a
+ * minute. Text that is not a position is kept in the degrees field, for the
+ * user to correct. Python: degrees_minutes_texts().
+ */
+fun degreesMinutesTexts(raw: String): DmText {
+    if (raw.isBlank()) return DmText()
+    val text = raw.trim()
+    DEGREES_MINUTES.matchEntire(text)?.let { match ->
+        val (sign, degrees, minutes) = match.destructured
+        return DmText(degrees, minutes, sign != "-")
+    }
+    val value = parseCoordinate(text).value ?: return DmText(text, "", true)
+    val (degrees, minutes, positive) = splitDegreesMinutes(value)
+    return DmText("$degrees", roundedText(minutes, 4), positive)
+}
+
+/**
+ * The decimal-degrees text for degrees and minutes fields, when the table
+ * is switched back: six decimals (about 0.1 m). Fields that are not a
+ * position are kept as "degrees minutes" text, for the user to correct.
+ * Python: decimal_text().
+ */
+fun decimalText(dm: DmText): String {
+    val degrees = dm.degrees.trim()
+    val minutes = dm.minutes.trim()
+    if (degrees.isEmpty() && minutes.isEmpty()) return ""
+    val value = joinDegreesMinutes(degrees, minutes, dm.positive).value
+        ?: return "${if (dm.positive) "" else "-"}$degrees $minutes".trim()
+    return roundedText(value, 6)
+}
+
+/**
+ * DEGREES_MINUTES if every position given is written in degrees and
+ * minutes, else DECIMAL (also when they are mixed, or there are none): the
+ * format a table opens in, for the positions of a file. Python:
+ * position_format().
+ */
+fun positionFormat(texts: List<String>): PositionFormat {
+    val given = texts.map { it.trim() }.filter { it.isNotEmpty() }
+    return if (given.isNotEmpty() && given.all { DEGREES_MINUTES.matches(it) }) {
+        PositionFormat.DEGREES_MINUTES
+    } else {
+        PositionFormat.DECIMAL
+    }
+}
+
 /**
  * A number the way Python's f"{x:g}" shows it, for the usual cases: 95, not
  * 95.0; 4.76 as it is.
@@ -111,23 +192,41 @@ fun general(x: Double): String =
  * (decimal degrees or degrees and minutes, see [parseCoordinate]) on the
  * globe and Distance (km) is a positive number. Rows that are entirely
  * empty (blank lines) are dropped without comment.
+ *
+ * The rows have the columns in COLUMNS, or those in DM_COLUMNS (positions
+ * as degrees, minutes and side, see [joinDegreesMinutes]). Messages name
+ * the position either way.
  */
 fun checkRows(rows: List<Map<String, String>>): CheckedRows {
+    val dm = rows.any { DM_COLUMNS[0] in it }
     val kept = mutableListOf<IndexedValue<Station>>()
     val problems = mutableListOf<RowProblem>()
     for ((index, row) in rows.withIndex()) {
-        if (row.values.all { it.isBlank() }) continue // blank
+        // The side columns always hold a letter, so they do not make a row filled.
+        if (row.filterKeys { it !in SIDE_COLUMNS }.values.all { it.isBlank() }) continue // blank
         val reasons = mutableListOf<String>()
         val numbers = mutableMapOf<String, Double>()
         for (column in COLUMNS) {
-            val raw = row[column].orEmpty()
-            if (raw.isBlank()) {
-                reasons += "$column is empty"
-                continue
-            }
             val value: Double
             if (column in LIMITS) {
-                val coordinate = parseCoordinate(raw)
+                val coordinate: Coordinate
+                if (dm) {
+                    val part = DM_PARTS.getValue(column)
+                    val degrees = row[part.degrees].orEmpty()
+                    val minutes = row[part.minutes].orEmpty()
+                    if (degrees.isBlank() && minutes.isBlank()) {
+                        reasons += "$column is empty"
+                        continue
+                    }
+                    coordinate = joinDegreesMinutes(degrees, minutes, row[part.side] != part.negative)
+                } else {
+                    val raw = row[column].orEmpty()
+                    if (raw.isBlank()) {
+                        reasons += "$column is empty"
+                        continue
+                    }
+                    coordinate = parseCoordinate(raw)
+                }
                 if (coordinate.value == null) {
                     reasons += "$column ${coordinate.reason}"
                     continue
@@ -138,6 +237,11 @@ fun checkRows(rows: List<Map<String, String>>): CheckedRows {
                     reasons += "$column ${general(value)} is outside ${general(lo)} to ${general(hi)}"
                 }
             } else {
+                val raw = row[column].orEmpty()
+                if (raw.isBlank()) {
+                    reasons += "$column is empty"
+                    continue
+                }
                 val number = parseDecimal(raw)
                 if (number == null) {
                     reasons += "$column '${raw.trim()}' is not a number"

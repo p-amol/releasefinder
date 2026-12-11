@@ -1,5 +1,7 @@
 package io.github.pamol.releasefinder
 
+import io.github.pamol.releasefinder.core.DmText
+import io.github.pamol.releasefinder.core.PositionFormat
 import io.github.pamol.releasefinder.core.Station
 import io.github.pamol.releasefinder.core.readSurveyCsv
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -80,13 +82,71 @@ class SurveyFormTest {
         assertEquals("Release depth set to 4750 m from the file's 'Depth (km)' column.", form.notices[1].text)
     }
 
-    /** A file in degrees and minutes is shown as written, not converted. */
+    /** A file in degrees and minutes opens in that format, with its digits as written. */
     @Test
     fun aDegreeMinuteFileKeepsItsText() {
         val csv = "Latitude,Longitude,Distance (km)\n-0 00.52026, 77 22.55898 ,5.139\n"
         val form = SurveyForm.example().withFile(readSurveyCsv(csv, "s.csv"))
-        assertEquals(listOf(RowText("-0 00.52026", "77 22.55898", "5.139")), form.rows)
+        assertEquals(PositionFormat.DEGREES_MINUTES, form.format)
+        assertEquals(DmText("0", "00.52026", false), form.rows.single().latDm)
+        assertEquals(DmText("77", "22.55898", true), form.rows.single().lonDm)
         assertEquals(-0.008671, form.stations().single().lat, 1e-12)
+    }
+
+    @Test
+    fun aMixedFileOpensInDecimalDegrees() {
+        val csv = "Latitude,Longitude,Distance (km)\n-0 00.52026,77.375983,5.139\n"
+        val form = SurveyForm.example().withFormat(PositionFormat.DEGREES_MINUTES).withFile(readSurveyCsv(csv, "s.csv"))
+        assertEquals(PositionFormat.DECIMAL, form.format)
+        assertEquals(RowText("-0 00.52026", "77.375983", "5.139"), form.rows.single().copy(latDm = DmText(), lonDm = DmText()))
+    }
+
+    @Test
+    fun switchingFormatConvertsRowsAndAnchor() {
+        val decimal = SurveyForm.example().copy(anchorOn = true, anchorLat = "-0.5", anchorLon = "")
+        val dm = decimal.withFormat(PositionFormat.DEGREES_MINUTES)
+        assertEquals(DmText("0", "0.5203", false), dm.rows[0].latDm)
+        assertEquals(DmText("77", "22.559", true), dm.rows[0].lonDm)
+        assertEquals(DmText("0", "30", false), dm.anchorLatDm)
+        assertEquals(DmText(), dm.anchorLonDm)
+        assertEquals(decimal.stations().size, dm.stations().size)
+        decimal.stations().zip(dm.stations()).forEach { (a, b) -> assertEquals(a.lat, b.lat, 1e-6) }
+        val back = dm.withFormat(PositionFormat.DECIMAL)
+        assertEquals("-0.008672", back.rows[0].lat) // 0.52026' was 0.5203': 0.1 m
+        assertEquals("-0.5", back.anchorLat)
+        assertEquals(back, back.withFormat(PositionFormat.DECIMAL)) // same format: no change
+    }
+
+    @Test
+    fun degreeMinuteRowsAreCheckedWithTheirOwnMessages() {
+        val form = SurveyForm.empty().withFormat(PositionFormat.DEGREES_MINUTES)
+            .withRow(0, RowText(rangeKm = "5", latDm = DmText("12.5", "0"), lonDm = DmText("77", "60")))
+        assertEquals(
+            "These rows are left out:\n\n- Row 1: Latitude degrees '12.5' are not a whole number (write " +
+                "the rest as minutes); Longitude has 60 minutes; minutes must be below 60",
+            form.rowProblems(),
+        )
+        // Rows with only their hemisphere set are blank, not left out.
+        assertEquals(1, form.leftOutCount())
+    }
+
+    @Test
+    fun aNewRowTakesTheHemispheresOfTheLast() {
+        val form = SurveyForm.empty().withFormat(PositionFormat.DEGREES_MINUTES)
+            .withRow(2, RowText(latDm = DmText(positive = false), lonDm = DmText(positive = false)))
+            .withNewRow()
+        assertEquals(RowText(latDm = DmText(positive = false), lonDm = DmText(positive = false)), form.rows.last())
+        assertEquals(listOf(RowText()), SurveyForm.empty().copy(rows = emptyList()).withNewRow().rows)
+    }
+
+    @Test
+    fun anchorInDegreesAndMinutes() {
+        val form = SurveyForm.example().withFormat(PositionFormat.DEGREES_MINUTES)
+            .copy(anchorOn = true, anchorLatDm = DmText("0", "30", false), anchorLonDm = DmText("77", "30", true))
+        assertEquals(Pair(-0.5, 77.5), form.anchor())
+        assertEquals("Required", form.copy(anchorLatDm = DmText(positive = false)).anchorLatError())
+        assertEquals("Must be between -90 and 90", form.copy(anchorLatDm = DmText("95", "0")).anchorLatError())
+        assertEquals("minutes '' are not a number", form.copy(anchorLonDm = DmText("77", "")).anchorLonError())
     }
 
     @Test
@@ -117,8 +177,10 @@ class SurveyFormTest {
             anchorOn = true,
             anchorLat = "-0.0",
             anchorLon = "",
-            rows = SurveyForm.example().rows + RowText("half-typed -0.", "", "x,y"),
+            rows = SurveyForm.example().rows + RowText("half-typed -0.", "", "x,y", DmText("1", "", false)),
             notices = listOf(Notice(Notice.Kind.WARNING, "two\nlines")),
+            format = PositionFormat.DEGREES_MINUTES,
+            anchorLatDm = DmText("0", "30.", false),
         )
         assertEquals(form, SurveyForm.fromStrings(form.toStrings()))
     }

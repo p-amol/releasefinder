@@ -241,6 +241,136 @@ def test_switching_format_keeps_positions_to_a_tenth_of_a_metre():
         assert abs(back - value) <= 0.5e-4 / 60 + 1e-12
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("12 34.567", ("12", "34.567", True)),  # degrees and minutes as written
+        ("-0 30", ("0", "30", False)),
+        ("-0.5", ("0", "30", False)),  # decimal degrees converted
+        (12 + 34.567 / 60, ("12", "34.567", True)),  # a number cell
+        ("10.9999999", ("11", "0", True)),
+        ("", ("", "", True)),
+        (None, ("", "", True)),
+        ("north", ("north", "", True)),  # kept for the user to correct
+        ("12 75", ("12", "75", True)),  # kept, and still reported
+    ],
+)
+def test_degrees_minutes_texts(text, expected):
+    from releasefinder.app import degrees_minutes_texts
+
+    assert degrees_minutes_texts(text) == expected
+
+
+@pytest.mark.parametrize(
+    ("degrees", "minutes", "positive", "expected"),
+    [
+        ("12", "34.567", True, "12.576117"),  # six decimals
+        ("0", "30", False, "-0.5"),
+        ("180", "0", False, "-180"),
+        ("0", "0.00001", False, "0"),  # rounds to zero: no "-0"
+        ("", "", False, ""),
+        ("12.5", "30", True, "12.5 30"),  # kept for the user to correct
+        ("12", "", False, "-12"),
+    ],
+)
+def test_decimal_text(degrees, minutes, positive, expected):
+    from releasefinder.app import decimal_text
+
+    assert decimal_text(degrees, minutes, positive) == expected
+
+
+def test_switching_back_and_forth_settles_at_once():
+    """After one switch each way the texts stop changing (no creeping digits)."""
+    import random
+
+    from releasefinder.app import decimal_text, degrees_minutes_texts
+
+    rng = random.Random(2)
+    for _ in range(10_000):
+        text = f"{rng.uniform(-180, 180):.6f}"
+        once = decimal_text(*degrees_minutes_texts(text))
+        # The last digit may move by one (0.1 m), as minutes have 4 decimals.
+        assert abs(float(once) - float(text)) <= 1e-6 + 1e-12
+        assert decimal_text(*degrees_minutes_texts(once)) == once
+
+
+@pytest.mark.parametrize(
+    ("texts", "expected"),
+    [
+        (["12 34.567", "-0 30", None, ""], "Degrees and minutes"),
+        (["12 34.567", "12.5"], "Decimal degrees"),  # mixed
+        (["12.5", "-77.25"], "Decimal degrees"),
+        ([None, ""], "Decimal degrees"),  # nothing to go by
+    ],
+)
+def test_position_format(texts, expected):
+    from releasefinder.app import position_format
+
+    assert position_format(texts) == expected
+
+
+def test_check_rows_gives_the_same_stations_in_both_layouts():
+    from releasefinder.app import (
+        check_rows,
+        coordinates_as_text,
+        load_example_data,
+        to_decimal,
+        to_degrees_minutes,
+    )
+
+    decimal = coordinates_as_text(load_example_data())
+    dm = to_degrees_minutes(decimal)
+    assert list(dm.columns) == [
+        "Lat deg", "Lat min", "N/S", "Lon deg", "Lon min", "E/W", "Distance (km)"
+    ]  # fmt: skip
+    assert list(dm.iloc[0]) == ["0", "0.5203", "S", "77", "22.559", "E", 5.139]
+    kept_decimal, _ = check_rows(decimal)
+    kept_dm, problems = check_rows(dm)
+    assert problems == []
+    for column in ["Latitude", "Longitude", "Distance (km)"]:
+        assert list(kept_dm[column]) == pytest.approx(
+            list(kept_decimal[column]), abs=1e-6
+        )
+    # And back: within the last digit (-0.008671 comes back as -0.008672,
+    # 0.1 m away, since 0.52026' was shown as 0.5203'), then no more change.
+    back = to_decimal(dm)
+    assert back.at[0, "Latitude"] == "-0.008672"
+    for column in ["Latitude", "Longitude"]:
+        assert list(map(float, back[column])) == pytest.approx(
+            list(map(float, decimal[column])), abs=1e-6 + 1e-12
+        )
+    assert to_decimal(to_degrees_minutes(back)).equals(back)
+
+
+def test_check_rows_explains_degrees_and_minutes_rows():
+    import pandas as pd
+
+    from releasefinder.app import check_rows
+
+    df = pd.DataFrame(
+        {
+            "Lat deg": ["0", "12.5", "", "", "95"],
+            "Lat min": ["30", "0", "", "", "0"],
+            "N/S": ["S", "N", "N", "S", "N"],  # a side alone is a blank row
+            "Lon deg": ["77", "77", "", "", "77"],
+            "Lon min": ["22.559", "60", "", "", "0"],
+            "E/W": ["E", "E", "E", "W", "E"],
+            "Distance (km)": [5.0, 5.0, None, 5.0, 5.0],
+        }
+    )
+    kept, problems = check_rows(df)
+    assert list(kept["Latitude"]) == [-0.5]
+    assert problems == [
+        (
+            1,
+            "Latitude degrees '12.5' are not a whole number (write the rest as "
+            "minutes); Longitude has 60 minutes; minutes must be below 60",
+        ),
+        (3, "Latitude is empty; Longitude is empty"),
+        (4, "Latitude 95 is outside -90 to 90"),
+    ]
+
+
 def test_check_rows_reads_degrees_and_minutes():
     import pandas as pd
 

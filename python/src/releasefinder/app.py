@@ -24,6 +24,18 @@ EXAMPLE_DEPTH_M = 4744.0
 
 
 LIMITS = {"Latitude": (-90, 90), "Longitude": (-180, 180)}
+
+# The two ways the table shows positions. In degrees and minutes each
+# position takes three columns: whole degrees, minutes, and the hemisphere,
+# which alone gives the sign (no minus key needed, and 0 30 S is not "-0").
+DECIMAL_FORMAT = "Decimal degrees"
+DM_FORMAT = "Degrees and minutes"
+DM_PARTS = {  # position: degrees column, minutes column, side column, letters
+    "Latitude": ("Lat deg", "Lat min", "N/S", "N", "S"),
+    "Longitude": ("Lon deg", "Lon min", "E/W", "E", "W"),
+}
+DM_COLUMNS = [*DM_PARTS["Latitude"][:3], *DM_PARTS["Longitude"][:3], COLUMNS[2]]
+SIDE_COLUMNS = [parts[2] for parts in DM_PARTS.values()]
 SHOWN_PROBLEMS = 10  # list at most this many skipped rows by name
 
 # Positions are written in decimal degrees (12.576117) or in degrees and
@@ -94,6 +106,90 @@ def join_degrees_minutes(degrees_text, minutes_text, positive):
     return (value if positive else -value), None
 
 
+def _rounded_text(value, places):
+    """value to at most `places` decimals, without trailing zeros: 30, 12.5."""
+    text = f"{value:.{places}f}".rstrip("0").rstrip(".")
+    return "0" if text == "-0" else text
+
+
+def degrees_minutes_texts(text):
+    """
+    The degrees, minutes and side (positive: north or east) to show for a
+    position written either way, when the table is switched to degrees and
+    minutes. Degrees and minutes are kept as written; decimal degrees are
+    converted, to four decimals of a minute. Text that is not a position is
+    kept in the degrees field, for the user to correct.
+    """
+    if _is_missing(text):
+        return "", "", True
+    text = str(text).strip()
+    match = DEGREES_MINUTES.fullmatch(text)
+    if match:
+        sign, degrees, minutes = match.groups()
+        return degrees, minutes, sign != "-"
+    value, _ = parse_coordinate(text)
+    if value is None:
+        return text, "", True
+    degrees, minutes, positive = split_degrees_minutes(value)
+    return str(degrees), _rounded_text(minutes, 4), positive
+
+
+def decimal_text(degrees, minutes, positive):
+    """
+    The decimal-degrees text for degrees and minutes fields, when the table
+    is switched back: six decimals (about 0.1 m). Fields that are not a
+    position are kept as "degrees minutes" text, for the user to correct.
+    """
+    degrees, minutes = degrees.strip(), minutes.strip()
+    if not degrees and not minutes:
+        return ""
+    value, _ = join_degrees_minutes(degrees, minutes, positive)
+    if value is None:
+        return f"{'' if positive else '-'}{degrees} {minutes}".strip()
+    return _rounded_text(value, 6)
+
+
+def position_format(texts):
+    """
+    DM_FORMAT if every position given is written in degrees and minutes,
+    else DECIMAL_FORMAT (also when they are mixed, or there are none): the
+    format a table opens in, for the positions of a file.
+    """
+    given = [str(t).strip() for t in texts if not _is_missing(t)]
+    if given and all(DEGREES_MINUTES.fullmatch(t) for t in given):
+        return DM_FORMAT
+    return DECIMAL_FORMAT
+
+
+def to_degrees_minutes(df):
+    """A table with COLUMNS as one with DM_COLUMNS, all text."""
+    out = pd.DataFrame(index=df.index)
+    for column, (degrees, minutes, side, positive, negative) in DM_PARTS.items():
+        parts = [degrees_minutes_texts(v) for v in df[column]]
+        out[degrees] = [d for d, _, _ in parts]
+        out[minutes] = [m for _, m, _ in parts]
+        out[side] = [positive if p else negative for _, _, p in parts]
+    out[COLUMNS[2]] = df[COLUMNS[2]]
+    return out[DM_COLUMNS]
+
+
+def to_decimal(df):
+    """A table with DM_COLUMNS as one with COLUMNS, positions as text."""
+    out = pd.DataFrame(index=df.index)
+    for column, (degrees, minutes, side, _, negative) in DM_PARTS.items():
+        out[column] = [
+            decimal_text(_as_text(d), _as_text(m), s != negative)
+            for d, m, s in zip(df[degrees], df[minutes], df[side], strict=True)
+        ]
+    out[COLUMNS[2]] = df[COLUMNS[2]]
+    return out
+
+
+def _as_text(value):
+    """A cell as text: "" when empty."""
+    return "" if _is_missing(value) else str(value)
+
+
 def _is_missing(value):
     """An empty cell: nothing, NaN, or only spaces."""
     if isinstance(value, str):
@@ -111,7 +207,9 @@ def check_rows(df):
     (blank lines) are dropped without comment.
 
     Args:
-        df (pd.DataFrame): A table with the columns in COLUMNS.
+        df (pd.DataFrame): A table with the columns in COLUMNS, or with
+            DM_COLUMNS (positions as degrees, minutes and side, see
+            join_degrees_minutes). Messages name the position either way.
 
     Returns:
         (kept, problems): kept is a copy of the usable rows with those columns
@@ -119,17 +217,29 @@ def check_rows(df):
         row, where index is the row's label in df.
     """
     numbers = pd.DataFrame(index=df.index, columns=COLUMNS, dtype=float)
-    blank = df.apply(lambda col: col.map(_is_missing)).all(axis=1)
+    dm = DM_COLUMNS[0] in df.columns
+    # The side columns always hold a letter, so they do not make a row filled.
+    texts = df.drop(columns=SIDE_COLUMNS, errors="ignore")
+    blank = texts.apply(lambda col: col.map(_is_missing)).all(axis=1)
     problems = []
     for index in df.index[~blank]:
         reasons = []
         for column in COLUMNS:
-            raw = df.at[index, column]
-            if _is_missing(raw):
-                reasons.append(f"{column} is empty")
-                continue
             if column in LIMITS:
-                value, why = parse_coordinate(raw)
+                if dm:
+                    degrees, minutes, side, _, negative = DM_PARTS[column]
+                    cells = [df.at[index, degrees], df.at[index, minutes]]
+                    if all(_is_missing(c) for c in cells):
+                        reasons.append(f"{column} is empty")
+                        continue
+                    positive = df.at[index, side] != negative
+                    value, why = join_degrees_minutes(*map(_as_text, cells), positive)
+                else:
+                    raw = df.at[index, column]
+                    if _is_missing(raw):
+                        reasons.append(f"{column} is empty")
+                        continue
+                    value, why = parse_coordinate(raw)
                 if value is None:
                     reasons.append(f"{column} {why}")
                     continue
@@ -137,6 +247,10 @@ def check_rows(df):
                 if not lo <= value <= hi:
                     reasons.append(f"{column} {value:g} is outside {lo} to {hi}")
             else:
+                raw = df.at[index, column]
+                if _is_missing(raw):
+                    reasons.append(f"{column} is empty")
+                    continue
                 value = pd.to_numeric(raw, errors="coerce")
                 if pd.isna(value) or not math.isfinite(value):
                     # pandas reads "inf" as a number; an infinite range is not one
