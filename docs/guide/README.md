@@ -34,6 +34,7 @@ from the `python/` folder with `.venv/bin/python`.
 | 18 | [The map, drawn by hand](18-android-map.md) | Map geometry in metres, round-degree grid lines, drawing on a Compose `Canvas`, what tests do not see |
 | 19 | [Saving and sharing the results](19-android-save-share.md) | The export CSV as in the Streamlit app, `CreateDocument`, the Share sheet and why a `FileProvider` |
 | 20 | [Choosing the position format](20-position-format.md) | The decimal / degrees-and-minutes switch in both apps: a second table layout, where converting rounds, replacing a Streamlit editor's table, fitting a phone card |
+| 21 | [Signing a release build](21-android-release-signing.md) | What an APK signature is, why the release key must never be lost, and how Gradle reads it from outside the repository |
 | – | [Glossary](glossary.md) | Short definitions of every term used |
 
 If you only have an hour, read chapters 1, 4 and 5.

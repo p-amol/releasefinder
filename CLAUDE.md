@@ -58,6 +58,7 @@ Run from `android/` (needs `ANDROID_HOME`; Gradle runs on the JDK named in
 ```bash
 ./gradlew assembleDebug                         # build the debug APK
 ./gradlew installDebug                          # install on phone/emulator
+./gradlew assembleRelease                       # release APK (signed if the key is set up)
 ./gradlew :core:test                            # maths tests (JUnit)
 ./gradlew :app:testDebugUnitTest                # app unit tests (JUnit)
 ./gradlew build                                 # all modules, tests, Lint

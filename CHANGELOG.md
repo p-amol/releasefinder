@@ -6,6 +6,14 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Added
+
+- Signed release builds of the Android app: `./gradlew assembleRelease`
+  signs the APK with the team's own release key, read from
+  `~/.gradle/gradle.properties` (never from the repository). Without the key
+  the release APK is left unsigned, so CI is unchanged. Setup in
+  `android/README.md`, background in guide chapter 21.
+
 ## [0.1.1] - 2026-12-11
 
 ### Fixed

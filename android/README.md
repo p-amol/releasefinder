@@ -39,6 +39,7 @@ From the terminal, in this folder:
 ```bash
 ./gradlew assembleDebug        # build app/build/outputs/apk/debug/app-debug.apk
 ./gradlew installDebug         # build and install on the connected phone or emulator
+./gradlew assembleRelease      # signed release APK, see "Release build" below
 ./gradlew :core:test           # run the maths tests (seconds, no emulator)
 ./gradlew :app:testDebugUnitTest  # the app's unit tests (no emulator either)
 ./gradlew build                # build everything, run all tests and Android Lint
@@ -48,6 +49,56 @@ The terminal build needs `ANDROID_HOME` (the SDK folder, usually
 `~/Android/Sdk`). No JDK needs installing: `gradle/gradle-daemon-jvm.properties`
 names the JDK Gradle runs on (25), and Gradle downloads it once into
 `~/.gradle/jdks` (a few hundred MB) if the computer has no matching JDK.
+
+## Release build (signed)
+
+A release build is what the team installs: not debuggable, smaller, and
+signed with the team's own **release key**. Every later version must be
+signed with the same key, or phones refuse it as an update. Chapter 21 of
+the guide explains why.
+
+**1. Create the key, once** (outside this repository; `keytool` asks for a
+password, choose a strong one and keep it):
+
+```bash
+mkdir -p ~/keys
+keytool -genkeypair -v -keystore ~/keys/releasefinder-release.jks \
+  -storetype PKCS12 -alias releasefinder -keyalg RSA -keysize 4096 \
+  -validity 10000 -dname "CN=releasefinder"
+```
+
+**Back up `~/keys/releasefinder-release.jks` and its password** somewhere
+safe and separate (a password manager, an encrypted USB stick). If the key
+is lost, no update can be installed over the app any more; every phone
+would have to uninstall it first.
+
+**2. Tell Gradle where it is**, in `~/.gradle/gradle.properties` (in your
+home folder, not in this repository):
+
+```properties
+releasefinderStoreFile=/home/<you>/keys/releasefinder-release.jks
+releasefinderStorePassword=<the password>
+releasefinderKeyAlias=releasefinder
+releasefinderKeyPassword=<the password>
+```
+
+With a PKCS12 key store the key password is the store password. Use the
+full path (Gradle does not expand `~`). Keep the file private:
+`chmod 600 ~/.gradle/gradle.properties`.
+
+**3. Build and install:**
+
+```bash
+./gradlew assembleRelease      # app/build/outputs/apk/release/app-release.apk
+adb install app/build/outputs/apk/release/app-release.apk
+```
+
+Without the four properties (on CI, for example) `assembleRelease` still
+works but makes `app-release-unsigned.apk`, which no phone installs.
+
+A phone that has the debug build must uninstall it once before the first
+release build: the two are signed with different keys. After that, each new
+release installs over the last one.
 
 ## Offline
 
