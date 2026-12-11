@@ -14,6 +14,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
   the release APK is left unsigned, so CI is unchanged. Setup in
   `android/README.md`, background in guide chapter 21.
 
+### Changed
+
+- The Android release APK is shrunk with R8: about 1.3 MB instead of
+  8.8 MB. Unused library code and resources are removed. Each build's
+  `mapping.txt` turns crash reports back into real names (guide chapter 22).
+
 ## [0.1.1] - 2026-12-11
 
 ### Fixed
