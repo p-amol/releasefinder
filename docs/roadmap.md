@@ -220,3 +220,39 @@ Echo sounder (if available):
 - Questions to ask on board: is the echo-sounder output available on the
   network or a serial port, which sentences, the transducer depth it reports
   depth below, and the sound speed it is set to.
+
+### Seabed slope from echo soundings
+
+The solver takes one depth for the release, usually from the sounding where
+the anchor was dropped. The release lands some distance from there (365 m
+on the example survey) as it falls back during descent. On a flat seabed the
+depth is the same; on a slope it is not, and a depth error moves the fix
+(50 m of depth moved it 31–36 m on the example survey, see the table above).
+
+Idea: use echo soundings taken at several ship positions during the survey
+to describe the local seabed, and let the release depth follow it.
+
+- Fit a tilted plane to the soundings, depth = a + b·east + c·north, by
+  linear least squares (at least 3 soundings, spread in different
+  directions).
+- The release depth then depends on its position: plane − release height
+  above the seabed − transducer depth. The predicted range becomes
+  `sqrt(dx² + dy² + depth(x, y)²)`; the derivatives gain one term from the
+  tilt. Same Levenberg–Marquardt method, still portable line by line.
+- Alternatively, treat the soundings as extra measurements with their own
+  uncertainty, alongside the ranges, which combines with `fit_depth`.
+- Test on synthetic surveys with a known sloping seabed (see
+  `tests/test_solver.py::survey`), first measuring how far a single depth
+  moves the fix, to see the size of the gain.
+
+Expected gain: small on flat seabed (none) and at moderate depth (at
+1000 m, with about 100 m of fall-back on a 5° slope, about 9 m of depth
+and a few metres of position), larger in deep water on steep slopes.
+Worth adding for completeness, and it becomes free once soundings are
+logged automatically (see "Reading the ship's instruments directly"
+above): each ping then carries its own position and depth.
+
+Caveats: a wide-beam echo sounder on a slope returns the shallowest echo in
+its footprint, not the depth straight below (biased shallow); the echo
+sounder's and the deck unit's transducers sit at different depths; the
+soundings carry the same sound-speed error as the ranges.
