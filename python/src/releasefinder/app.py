@@ -604,18 +604,21 @@ def anchor_input(position_format):
                     f"{column} (°)",
                     placeholder="e.g. 12",
                     key=f"anchor-{column}-deg",
+                    persist_state="page",  # kept while the anchor is unticked
                     help="Whole degrees, without a sign.",
                 )
                 minutes_text = st.text_input(
                     "Minutes (')",
                     placeholder="e.g. 34.567",
                     key=f"anchor-{column}-min",
+                    persist_state="page",  # kept while the anchor is unticked
                     help="Minutes, below 60.",
                 )
                 side = st.segmented_control(
                     f"{column} hemisphere",
                     [positive, negative],
                     key=f"anchor-{column}-side",
+                    persist_state="page",  # kept while the anchor is unticked
                     required=True,
                     label_visibility="collapsed",
                 )
@@ -629,6 +632,7 @@ def anchor_input(position_format):
                 column,
                 placeholder=f"e.g. {example}",
                 key=f"anchor-{column}",
+                persist_state="page",  # kept while the anchor is unticked
                 help="Decimal degrees; minus for south or west.",
             )
             if not text.strip():

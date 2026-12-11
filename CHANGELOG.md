@@ -6,6 +6,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Fixed
+
+- Desktop app: an anchor-drop position typed in, then hidden by unticking
+  "Anchor-drop position", came back empty when ticked again. It is now kept
+  (and converted if the position format is switched meanwhile).
+
 ## [0.1.0] - 2026-12-11
 
 ### Added
