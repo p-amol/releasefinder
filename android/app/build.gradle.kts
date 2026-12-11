@@ -55,6 +55,15 @@ android {
         release {
             // Signed with the release key when it is configured (see above).
             signingConfig = signingConfigs.findByName("release")
+            // R8 removes the code the app never calls (much of Compose and
+            // Material is unused), shortens names and optimises the rest;
+            // then unused resources go too. The standard Android rules keep
+            // what Android itself looks up by name (the activity, the
+            // FileProvider). The app uses no reflection, so it needs no
+            // rules of its own. Debug builds stay unshrunk, for debugging.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
         }
     }
 

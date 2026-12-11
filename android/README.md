@@ -100,6 +100,13 @@ A phone that has the debug build must uninstall it once before the first
 release build: the two are signed with different keys. After that, each new
 release installs over the last one.
 
+The release build is shrunk by R8 (about 1.3 MB instead of 8.8 MB). R8 can
+remove code that is only found at run time, which unit tests do not catch,
+so try each release APK on a phone or emulator before handing it out. Keep
+the `app/build/outputs/mapping/release/mapping.txt` of every APK you hand
+out: it turns the renamed names in a crash report back into real ones
+(guide chapter 22).
+
 ## Offline
 
 The app asks for no internet permission, so it cannot reach the network
