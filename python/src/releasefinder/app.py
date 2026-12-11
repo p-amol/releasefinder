@@ -589,6 +589,37 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
     )
 
 
+# Streamlit forgets a widget's value while the widget is not drawn (anchor
+# unticked, or longitude hidden until the latitude is valid). persist_state
+# would keep it on Streamlit 1.68 but not on 1.65, the last release for
+# Python 3.10, so each anchor field keeps a copy under "kept-<key>" itself.
+
+
+def _restored(key):
+    """`key`, with its kept value put back if Streamlit forgot it."""
+    state = st.session_state
+    if key not in state and f"kept-{key}" in state:
+        state[key] = state[f"kept-{key}"]
+    return key
+
+
+def _keep(key, value):
+    """Remember an anchor field's value for when it is drawn again."""
+    st.session_state[f"kept-{key}"] = value
+    return value
+
+
+def _anchor_get(key, default=""):
+    """An anchor field's value, drawn or not."""
+    state = st.session_state
+    return state.get(key, state.get(f"kept-{key}", default))
+
+
+def _anchor_set(key, value):
+    """Set an anchor field's value, drawn or not."""
+    st.session_state[key] = _keep(key, value)
+
+
 def anchor_input(position_format):
     """
     The anchor-drop position from its fields, in the table's position format,
@@ -598,42 +629,45 @@ def anchor_input(position_format):
     for column, example in (("Latitude", "12.576117"), ("Longitude", "-77.375983")):
         if position_format == DM_FORMAT:
             *_, positive, negative = DM_PARTS[column]
-            st.session_state.setdefault(f"anchor-{column}-side", positive)
+            key = f"anchor-{column}"
+            st.session_state.setdefault(_restored(f"{key}-side"), positive)
             with st.container(horizontal=True, vertical_alignment="bottom"):
                 degrees_text = st.text_input(
                     f"{column} (°)",
                     placeholder="e.g. 12",
-                    key=f"anchor-{column}-deg",
-                    persist_state="page",  # kept while the anchor is unticked
+                    key=_restored(f"{key}-deg"),
                     help="Whole degrees, without a sign.",
                 )
                 minutes_text = st.text_input(
                     "Minutes (')",
                     placeholder="e.g. 34.567",
-                    key=f"anchor-{column}-min",
-                    persist_state="page",  # kept while the anchor is unticked
+                    key=_restored(f"{key}-min"),
                     help="Minutes, below 60.",
                 )
                 side = st.segmented_control(
                     f"{column} hemisphere",
                     [positive, negative],
-                    key=f"anchor-{column}-side",
-                    persist_state="page",  # kept while the anchor is unticked
+                    key=f"{key}-side",
                     required=True,
                     label_visibility="collapsed",
                 )
+            _keep(f"{key}-deg", degrees_text)
+            _keep(f"{key}-min", minutes_text)
+            _keep(f"{key}-side", side)
             if not degrees_text.strip() and not minutes_text.strip():
                 return None
             value, why = join_degrees_minutes(
                 degrees_text, minutes_text, side == positive
             )
         else:
-            text = st.text_input(
-                column,
-                placeholder=f"e.g. {example}",
-                key=f"anchor-{column}",
-                persist_state="page",  # kept while the anchor is unticked
-                help="Decimal degrees; minus for south or west.",
+            text = _keep(
+                f"anchor-{column}",
+                st.text_input(
+                    column,
+                    placeholder=f"e.g. {example}",
+                    key=_restored(f"anchor-{column}"),
+                    help="Decimal degrees; minus for south or west.",
+                ),
             )
             if not text.strip():
                 return None
@@ -651,18 +685,21 @@ def anchor_input(position_format):
 
 def _anchor_to_format(position_format):
     """Convert the anchor-drop fields to `position_format`, before they are drawn."""
-    state = st.session_state
     for column, (_, _, _, positive, negative) in DM_PARTS.items():
         key = f"anchor-{column}"
         if position_format == DM_FORMAT:
-            degrees, minutes, is_positive = degrees_minutes_texts(state.get(key, ""))
-            state[f"{key}-deg"], state[f"{key}-min"] = degrees, minutes
-            state[f"{key}-side"] = positive if is_positive else negative
+            degrees, minutes, is_positive = degrees_minutes_texts(_anchor_get(key))
+            _anchor_set(f"{key}-deg", degrees)
+            _anchor_set(f"{key}-min", minutes)
+            _anchor_set(f"{key}-side", positive if is_positive else negative)
         else:
-            state[key] = decimal_text(
-                state.get(f"{key}-deg", ""),
-                state.get(f"{key}-min", ""),
-                state.get(f"{key}-side", positive) != negative,
+            _anchor_set(
+                key,
+                decimal_text(
+                    _anchor_get(f"{key}-deg"),
+                    _anchor_get(f"{key}-min"),
+                    _anchor_get(f"{key}-side", positive) != negative,
+                ),
             )
 
 
