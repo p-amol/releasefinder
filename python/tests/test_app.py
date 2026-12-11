@@ -170,6 +170,77 @@ def test_degrees_and_minutes_are_shown_like_a_gps():
     assert format_lat_dm(10.9999999) == "11°00.0000'N"
 
 
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [
+        (12 + 34.567 / 60, (12, 34.567, True)),
+        (-0.5, (0, 30.0, False)),  # south or west of zero keeps its side
+        (-77.25, (77, 15.0, False)),
+        (10.9999999, (11, 0.0, True)),  # 59.99999' carries to the next degree
+        (0.0, (0, 0.0, True)),
+    ],
+)
+def test_split_degrees_minutes(value, expected):
+    from releasefinder.app import split_degrees_minutes
+
+    degrees, minutes, positive = split_degrees_minutes(value)
+    assert (degrees, positive) == expected[::2]
+    assert minutes == pytest.approx(expected[1], abs=1e-9)
+
+
+@pytest.mark.parametrize(
+    ("degrees", "minutes", "positive", "expected"),
+    [
+        ("12", "34.567", True, 12 + 34.567 / 60),
+        ("0", "30", False, -0.5),  # the equator case: no -0 needed
+        (" 7 ", " 05.5 ", True, 7 + 5.5 / 60),
+        ("12", ".5", False, -(12 + 0.5 / 60)),
+        ("180", "0", False, -180.0),
+    ],
+)
+def test_join_degrees_minutes(degrees, minutes, positive, expected):
+    from releasefinder.app import join_degrees_minutes
+
+    value, why = join_degrees_minutes(degrees, minutes, positive)
+    assert why is None
+    assert value == pytest.approx(expected, abs=1e-12)
+
+
+@pytest.mark.parametrize(
+    ("degrees", "minutes", "reason"),
+    [
+        ("12.5", "30", "degrees '12.5' are not a whole number"),
+        ("-12", "30", "degrees '-12' are not a whole number"),  # the toggle signs
+        ("", "30", "degrees '' are not a whole number"),
+        ("12", "-3", "minutes '-3' are not a number"),
+        ("12", "", "minutes '' are not a number"),
+        ("12", "60", "has 60 minutes; minutes must be below 60"),
+    ],
+)
+def test_join_degrees_minutes_explains_what_it_cannot_read(degrees, minutes, reason):
+    from releasefinder.app import join_degrees_minutes
+
+    value, why = join_degrees_minutes(degrees, minutes, True)
+    assert value is None
+    assert reason in why
+
+
+def test_switching_format_keeps_positions_to_a_tenth_of_a_metre():
+    """Decimal → degrees and minutes → decimal, as when the switch is flipped."""
+    import random
+
+    from releasefinder.app import join_degrees_minutes, split_degrees_minutes
+
+    rng = random.Random(1)
+    for _ in range(10_000):
+        value = rng.uniform(-180, 180)
+        degrees, minutes, positive = split_degrees_minutes(value)
+        back, why = join_degrees_minutes(str(degrees), f"{minutes:.4f}", positive)
+        assert why is None
+        # Half of 0.0001 minute is 1/1 200 000 of a degree: under 0.1 m.
+        assert abs(back - value) <= 0.5e-4 / 60 + 1e-12
+
+
 def test_check_rows_reads_degrees_and_minutes():
     import pandas as pd
 
