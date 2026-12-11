@@ -120,6 +120,14 @@ All notable changes to `releasefinder` are documented in this file. The format i
   fields take both formats (typed with the number keypad's space and minus
   keys), and the latitude and longitude cards show degrees and minutes too.
   Guide chapter 15.
+- A **Positions in** switch in both apps: decimal degrees, or degrees and
+  minutes typed in separate fields with an N/S and E/W choice, so no
+  position needs a space or a minus key (some phone keypads have neither).
+  Switching converts the table and the anchor-drop position; a file whose
+  positions are all in degrees and minutes opens in that format; new rows
+  start on the last row's hemisphere. Switching can change the last decimal
+  digit of a position (at most 0.1 m), listed under Known issues in the
+  README. Guide chapter 20.
 
 ### Changed
 

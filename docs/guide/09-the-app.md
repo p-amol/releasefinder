@@ -276,6 +276,11 @@ rounded before the degrees are split off, so 10.9999999° shows as
 degrees and minutes; both apps' tests read it and must find the same fix as
 `example_equator.json`.
 
+Later, a **Positions in** switch was added, because not every phone keypad
+has the space and minus keys this rule needs: in degrees and minutes the
+table has separate degrees and minutes columns and an N/S or E/W choice.
+Chapter 20 explains it.
+
 ## Descriptions for screen readers
 
 Someone using a screen reader hears a picture or a table only through a

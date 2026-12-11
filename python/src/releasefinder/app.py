@@ -589,22 +589,51 @@ def show_results(fix, lats, lons, ranges_m, anchor, range_sigma_m, view):
     )
 
 
-def anchor_input():
+def anchor_input(position_format):
     """
-    The anchor-drop position from two text fields, in either format, or None
-    (with a message) until both are valid.
+    The anchor-drop position from its fields, in the table's position format,
+    or None (with a message) until both coordinates are valid.
     """
     position = []
-    for column, example in (("Latitude", "12 34.567"), ("Longitude", "-77 22.559")):
-        text = st.text_input(
-            column,
-            placeholder=f"e.g. {example}",
-            key=f"anchor-{column}",
-            help="Decimal degrees or degrees and minutes; minus for south or west.",
-        )
-        if not text.strip():
-            return None
-        value, why = parse_coordinate(text)
+    for column, example in (("Latitude", "12.576117"), ("Longitude", "-77.375983")):
+        if position_format == DM_FORMAT:
+            *_, positive, negative = DM_PARTS[column]
+            st.session_state.setdefault(f"anchor-{column}-side", positive)
+            with st.container(horizontal=True, vertical_alignment="bottom"):
+                degrees_text = st.text_input(
+                    f"{column} (°)",
+                    placeholder="e.g. 12",
+                    key=f"anchor-{column}-deg",
+                    help="Whole degrees, without a sign.",
+                )
+                minutes_text = st.text_input(
+                    "Minutes (')",
+                    placeholder="e.g. 34.567",
+                    key=f"anchor-{column}-min",
+                    help="Minutes, below 60.",
+                )
+                side = st.segmented_control(
+                    f"{column} hemisphere",
+                    [positive, negative],
+                    key=f"anchor-{column}-side",
+                    required=True,
+                    label_visibility="collapsed",
+                )
+            if not degrees_text.strip() and not minutes_text.strip():
+                return None
+            value, why = join_degrees_minutes(
+                degrees_text, minutes_text, side == positive
+            )
+        else:
+            text = st.text_input(
+                column,
+                placeholder=f"e.g. {example}",
+                key=f"anchor-{column}",
+                help="Decimal degrees; minus for south or west.",
+            )
+            if not text.strip():
+                return None
+            value, why = parse_coordinate(text)
         lo, hi = LIMITS[column]
         if value is None:
             st.error(f"Anchor {column.lower()} {why}.")
@@ -614,6 +643,96 @@ def anchor_input():
             return None
         position.append(value)
     return tuple(position)
+
+
+def _anchor_to_format(position_format):
+    """Convert the anchor-drop fields to `position_format`, before they are drawn."""
+    state = st.session_state
+    for column, (_, _, _, positive, negative) in DM_PARTS.items():
+        key = f"anchor-{column}"
+        if position_format == DM_FORMAT:
+            degrees, minutes, is_positive = degrees_minutes_texts(state.get(key, ""))
+            state[f"{key}-deg"], state[f"{key}-min"] = degrees, minutes
+            state[f"{key}-side"] = positive if is_positive else negative
+        else:
+            state[key] = decimal_text(
+                state.get(f"{key}-deg", ""),
+                state.get(f"{key}-min", ""),
+                state.get(f"{key}-side", positive) != negative,
+            )
+
+
+def _start_table(table, source):
+    """Show `table` (COLUMNS, positions as text) in the editor from scratch."""
+    state = st.session_state
+    table = coordinates_as_text(table[COLUMNS])
+    if state["position-format"] == DM_FORMAT:
+        table = to_degrees_minutes(table)
+    state["table"] = table
+    state["table-source"] = source
+    state["table-version"] = state.get("table-version", 0) + 1  # a new editor
+
+
+def _switch_format():
+    """
+    on_change of the format control: convert the table as edited so far, and
+    the anchor-drop position, to the new format.
+    """
+    state = st.session_state
+    new_format = state["position-format"]
+    convert = to_degrees_minutes if new_format == DM_FORMAT else to_decimal
+    state["table"] = convert(state["edited-table"])
+    state["table-version"] += 1  # the editor starts again from the new table
+    _anchor_to_format(new_format)
+
+
+def _last_side(table, column, fallback):
+    """The side letter of the table's last row, for new rows to start with."""
+    if column in table.columns and len(table) and table[column].iloc[-1]:
+        return table[column].iloc[-1]
+    return fallback
+
+
+def table_column_config(position_format, table):
+    """The editor's columns for the position format."""
+    distance = st.column_config.NumberColumn(
+        "Slant range (km)",
+        min_value=0.0,
+        format="%.3f",
+        help="Measured slant range from the transducer to the release",
+    )
+    if position_format == DECIMAL_FORMAT:
+        # Text, not numbers, so a file's "12 34.567" also shows as written.
+        return {
+            "Latitude": st.column_config.TextColumn(
+                "Latitude",
+                help="Ship (transducer) latitude in decimal degrees (12.576117); "
+                "minus for south",
+            ),
+            "Longitude": st.column_config.TextColumn(
+                "Longitude",
+                help="Ship (transducer) longitude in decimal degrees (77.375983); "
+                "minus for west",
+            ),
+            "Distance (km)": distance,
+        }
+    config = {"Distance (km)": distance}
+    for column, (degrees, minutes, side, positive, negative) in DM_PARTS.items():
+        word = column.lower()
+        config[degrees] = st.column_config.TextColumn(
+            f"{column[:3]} (°)", help=f"Ship (transducer) {word}: whole degrees"
+        )
+        config[minutes] = st.column_config.TextColumn(
+            f"{column[:3]} (')", help=f"Ship (transducer) {word}: minutes, below 60"
+        )
+        config[side] = st.column_config.SelectboxColumn(
+            side,
+            options=[positive, negative],
+            required=True,
+            default=_last_side(table, side, positive),
+            help=f"Hemisphere of the {word}",
+        )
+    return config
 
 
 def main():
@@ -643,6 +762,7 @@ def main():
         source = "example" if use_example else "empty"
         default_depth = EXAMPLE_DEPTH_M if use_example else 4000.0
 
+        file_format = None
         uploaded_file = st.file_uploader("Upload CSV file", type=["csv"])
         if uploaded_file is not None:
             try:
@@ -650,6 +770,7 @@ def main():
                 if validated is not None:
                     df = validated[COLUMNS]
                     source = f"{uploaded_file.name}-{uploaded_file.size}"
+                    file_format = position_format([*df["Latitude"], *df["Longitude"]])
                     old_depth = depth_from_old_column(validated)
                     if old_depth is not None:
                         default_depth = old_depth
@@ -659,6 +780,25 @@ def main():
                         )
             except Exception as e:
                 st.error(f"Error loading CSV file: {e!s}")
+
+        # New data replaces the table; a file also sets the position format
+        # (degrees and minutes if all its positions are written that way).
+        state = st.session_state
+        state.setdefault("position-format", DECIMAL_FORMAT)
+        if state.get("table-source") != source:
+            if file_format is not None and file_format != state["position-format"]:
+                state["position-format"] = file_format
+                _anchor_to_format(file_format)
+            _start_table(df, source)
+        position_format_now = st.segmented_control(
+            "Positions in",
+            [DECIMAL_FORMAT, DM_FORMAT],
+            key="position-format",
+            required=True,
+            on_change=_switch_format,
+            help="Degrees and minutes are typed in separate columns, with N/S "
+            "and E/W, as a GPS shows them.",
+        )
 
         st.header("Release depth")
         depth_m = st.number_input(
@@ -694,36 +834,23 @@ def main():
 
         anchor = None
         if st.checkbox("Anchor-drop position"):
-            anchor = anchor_input()
+            anchor = anchor_input(position_format_now)
 
         view = st.radio("View", ["Map", "3D view"])
         calculate_pressed = st.button("Calculate position", type="primary")
 
     st.subheader("Ship positions and ranges")
+    table = st.session_state["table"]
     edited_df = st.data_editor(
-        coordinates_as_text(df),
+        table,
+        key=f"editor-{st.session_state['table-version']}",
         num_rows="dynamic",  # fills the page width by default
         alt="Ship positions and measured slant ranges, one row per ping.",
-        column_config={
-            # Text, not numbers, so degrees and minutes can be typed.
-            "Latitude": st.column_config.TextColumn(
-                "Latitude",
-                help="Ship (transducer) latitude: decimal degrees (12.576117) or "
-                "degrees and minutes (12 34.567); minus for south",
-            ),
-            "Longitude": st.column_config.TextColumn(
-                "Longitude",
-                help="Ship (transducer) longitude: decimal degrees (77.375983) or "
-                "degrees and minutes (77 22.559); minus for west",
-            ),
-            "Distance (km)": st.column_config.NumberColumn(
-                "Slant range (km)",
-                min_value=0.0,
-                format="%.3f",
-                help="Measured slant range from the transducer to the release",
-            ),
-        },
+        column_config=table_column_config(position_format_now, table),
     )
+    # Kept for the format switch, which converts the table as edited. The
+    # editor's input stays st.session_state["table"], never this.
+    st.session_state["edited-table"] = edited_df
 
     rows, problems = check_rows(edited_df)
     if problems:

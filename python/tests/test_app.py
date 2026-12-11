@@ -53,6 +53,80 @@ def test_anchor_in_degrees_and_minutes(no_network):
     assert any("0°00.2170'N, 77°21.7668'E" in c.value for c in at.caption)
 
 
+def switch_format(at, position_format):
+    at.sidebar.button_group(key="position-format").set_value(position_format).run()
+
+
+def test_the_format_switch_converts_the_table_and_keeps_the_fix(no_network):
+    """Degrees and minutes give the example's fix, and convert back."""
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+    switch_format(at, "Degrees and minutes")
+    table = at.session_state["table"]
+    assert list(table.columns[:3]) == ["Lat deg", "Lat min", "N/S"]
+    assert list(table.iloc[0, :6]) == ["0", "0.5203", "S", "77", "22.559", "E"]
+    at.sidebar.button[0].click().run()
+
+    assert not at.exception and not at.error
+    metrics = {m.label: m.value for m in at.metric}
+    # The same fix as in decimal degrees (0.003617°N 77.362780°E) within
+    # 0.2 m: the ship positions were rounded to 4 decimals of a minute.
+    assert float(metrics["Estimated Latitude"][:-2]) == pytest.approx(
+        0.003617, abs=2e-6
+    )
+    assert float(metrics["Estimated Longitude"][:-2]) == pytest.approx(
+        77.362780, abs=2e-6
+    )
+
+    switch_format(at, "Decimal degrees")
+    # Within the last digit (see "Known issues" in README.md).
+    assert list(at.session_state["table"]["Latitude"]) == [
+        "-0.008672",
+        "-0.01159",
+        "0.02034",
+    ]
+
+
+def test_anchor_fields_follow_the_format(no_network):
+    """The anchor drop typed in degrees and minutes, then switched to decimal."""
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+    switch_format(at, "Degrees and minutes")
+    next(
+        c for c in at.sidebar.checkbox if c.label == "Anchor-drop position"
+    ).check().run()
+    at.sidebar.text_input(key="anchor-Latitude-deg").input("0").run()
+    at.sidebar.text_input(key="anchor-Latitude-min").input("00.036").run()
+    at.sidebar.text_input(key="anchor-Longitude-deg").input("77").run()
+    at.sidebar.text_input(key="anchor-Longitude-min").input("21.696").run()
+    at.sidebar.button[0].click().run()
+
+    assert not at.exception and not at.error
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Distance from anchor drop"] == "359 m"
+
+    switch_format(at, "Decimal degrees")
+    assert at.sidebar.text_input(key="anchor-Latitude").value == "0.0006"
+    assert at.sidebar.text_input(key="anchor-Longitude").value == "77.3616"
+
+
+def test_a_southern_anchor_in_degrees_and_minutes():
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+    switch_format(at, "Degrees and minutes")
+    next(
+        c for c in at.sidebar.checkbox if c.label == "Anchor-drop position"
+    ).check().run()
+    at.sidebar.text_input(key="anchor-Latitude-deg").input("12.5").run()
+    at.sidebar.text_input(key="anchor-Latitude-min").input("0").run()
+    assert any(
+        "Anchor latitude degrees '12.5' are not a whole number" in e.value
+        for e in at.sidebar.error
+    )
+    at.sidebar.text_input(key="anchor-Latitude-deg").input("0").run()
+    at.sidebar.text_input(key="anchor-Latitude-min").input("30").run()
+    at.sidebar.button_group(key="anchor-Latitude-side").set_value("S").run()
+    switch_format(at, "Decimal degrees")
+    assert at.sidebar.text_input(key="anchor-Latitude").value == "-0.5"
+
+
 def test_fitting_depth_needs_four_rows():
     at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
     fit_depth = next(

@@ -122,7 +122,8 @@ file must contain the columns: …".
 - **The keyboard:** number fields ask for the decimal keypad
   (`KeyboardType.Decimal`). The emulator's keyboard (Gboard) has a minus key
   there. Some phone makers' keyboards leave it out, which would make western
-  longitudes impossible to type; check this on your own phone.
+  longitudes impossible to type in decimal degrees; the **Degrees and
+  minutes** format (chapter 20) uses an E/W toggle instead.
 - **The keyboard does not hide the field:** `imePadding()` shrinks the
   scrolling area by the keyboard's height, so the field being typed in
   scrolls into view.
