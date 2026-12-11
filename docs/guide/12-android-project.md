@@ -94,8 +94,10 @@ pip constraints file.
   - `targetSdk` (37): the Android version whose behaviour the app has been
     tested with; newer Android versions keep old behaviour for apps that
     target older versions.
-- **`versionCode`** (1) is a whole number that must increase with every
-  release; **`versionName`** (0.1.0) is what people see.
+- **`versionCode`** is a whole number that must increase with every
+  release (1 for 0.1.0, 2 for 0.1.1); **`versionName`** (0.1.1) is what
+  people see. Both change with each release, together with `__version__` in
+  `python/src/releasefinder/__init__.py`.
 - **`compileOptions`** (Java 17): the Java bytecode version produced. Every
   Android version from `minSdk` up runs it.
 
