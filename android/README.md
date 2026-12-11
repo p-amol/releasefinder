@@ -14,6 +14,10 @@ formats. Switching can change the last decimal digit (at most 0.1 m): see
 [12](../docs/guide/12-android-project.md) to
 [20](../docs/guide/20-position-format.md) of the guide explain the files.
 
+**To install the app** rather than build it, download the APK from the
+[latest release](https://github.com/p-amol/releasefinder/releases/latest)
+(see [Install the Android app](../README.md#install-the-android-app)).
+
 | Module | Contents |
 |---|---|
 | `app` | The Android app: screens and Android code. The screens' state and rules (`SurveyForm.kt`) are plain Kotlin with unit tests that run on the computer. |
