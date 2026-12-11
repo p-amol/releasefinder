@@ -26,6 +26,9 @@ class SurveyCsvTest {
     /** A table row from cells in COLUMNS order. */
     private fun row(vararg cells: String) = COLUMNS.zip(cells).toMap()
 
+    /** A number as Python's repr() shows it in a text cell: 12.576117, not 1.2E1. */
+    private fun plainNumber(x: Double) = java.math.BigDecimal(x.toString()).stripTrailingZeros().toPlainString()
+
     @Test
     fun depthFromAnEarlierVersionCsv() {
         val old = listOf("4.7", "4.8", "", "0.0").map { mapOf(OLD_DEPTH_COLUMN to it) }
@@ -267,6 +270,110 @@ class SurveyCsvTest {
             // Half of 0.0001 minute is 1/1 200 000 of a degree: under 0.1 m.
             assertTrue(abs(back.value!! - value) <= 0.5e-4 / 60 + 1e-12, "$value came back as ${back.value}")
         }
+    }
+
+    /** Python: test_degrees_minutes_texts. */
+    @Test
+    fun degreesMinutesTexts() {
+        assertEquals(DmText("12", "34.567", true), degreesMinutesTexts("12 34.567")) // as written
+        assertEquals(DmText("0", "30", false), degreesMinutesTexts("-0 30"))
+        assertEquals(DmText("0", "30", false), degreesMinutesTexts("-0.5")) // converted
+        assertEquals(DmText("12", "34.567", true), degreesMinutesTexts(plainNumber(12 + 34.567 / 60)))
+        assertEquals(DmText("11", "0", true), degreesMinutesTexts("10.9999999"))
+        assertEquals(DmText(), degreesMinutesTexts(""))
+        assertEquals(DmText(), degreesMinutesTexts("  "))
+        assertEquals(DmText("north", "", true), degreesMinutesTexts("north")) // kept to correct
+        assertEquals(DmText("12", "75", true), degreesMinutesTexts("12 75")) // kept, still reported
+    }
+
+    /** Python: test_decimal_text. */
+    @Test
+    fun decimalText() {
+        assertEquals("12.576117", decimalText(DmText("12", "34.567", true))) // six decimals
+        assertEquals("-0.5", decimalText(DmText("0", "30", false)))
+        assertEquals("-180", decimalText(DmText("180", "0", false)))
+        assertEquals("0", decimalText(DmText("0", "0.00001", false))) // rounds to zero: no "-0"
+        assertEquals("", decimalText(DmText("", "", false)))
+        assertEquals("12.5 30", decimalText(DmText("12.5", "30", true))) // kept to correct
+        assertEquals("-12", decimalText(DmText("12", "", false)))
+    }
+
+    /** Python: test_switching_back_and_forth_settles_at_once. */
+    @Test
+    fun switchingBackAndForthSettlesAtOnce() {
+        val rng = SplittableRandom(2)
+        repeat(10_000) {
+            val text = String.format(Locale.ROOT, "%.6f", rng.nextDouble(-180.0, 180.0))
+            val once = decimalText(degreesMinutesTexts(text))
+            // The last digit may move by one (0.1 m), as minutes have 4 decimals.
+            assertTrue(abs(once.toDouble() - text.toDouble()) <= 1e-6 + 1e-12, "$text became $once")
+            assertEquals(once, decimalText(degreesMinutesTexts(once)))
+        }
+    }
+
+    /** Python: test_position_format. */
+    @Test
+    fun positionFormat() {
+        assertEquals(PositionFormat.DEGREES_MINUTES, positionFormat(listOf("12 34.567", "-0 30", "")))
+        assertEquals(PositionFormat.DECIMAL, positionFormat(listOf("12 34.567", "12.5"))) // mixed
+        assertEquals(PositionFormat.DECIMAL, positionFormat(listOf("12.5", "-77.25")))
+        assertEquals(PositionFormat.DECIMAL, positionFormat(listOf("", " "))) // nothing to go by
+    }
+
+    /** Python: test_check_rows_gives_the_same_stations_in_both_layouts. */
+    @Test
+    fun checkRowsGivesTheSameStationsInBothLayouts() {
+        val decimal = loadExampleData().map { row(plainNumber(it.lat), plainNumber(it.lon), plainNumber(it.slantRangeKm)) }
+        val dm = decimal.map { cells ->
+            val (latDeg, latMin, north) = degreesMinutesTexts(cells.getValue("Latitude"))
+            val (lonDeg, lonMin, east) = degreesMinutesTexts(cells.getValue("Longitude"))
+            DM_COLUMNS.zip(
+                listOf(
+                    latDeg, latMin, if (north) "N" else "S",
+                    lonDeg, lonMin, if (east) "E" else "W",
+                    cells.getValue("Distance (km)"),
+                ),
+            ).toMap()
+        }
+        assertEquals(listOf("0", "0.5203", "S", "77", "22.559", "E", "5.139"), DM_COLUMNS.map { dm[0].getValue(it) })
+        val keptDecimal = checkRows(decimal).kept.map { it.value }
+        val checkedDm = checkRows(dm)
+        assertEquals(emptyList<RowProblem>(), checkedDm.problems)
+        for ((a, b) in keptDecimal.zip(checkedDm.kept.map { it.value })) {
+            assertEquals(a.lat, b.lat, 1e-6)
+            assertEquals(a.lon, b.lon, 1e-6)
+            assertEquals(a.slantRangeKm, b.slantRangeKm)
+        }
+        // And back: within the last digit (0.52026' was shown as 0.5203').
+        assertEquals("-0.008672", decimalText(degreesMinutesTexts("-0.008671")))
+    }
+
+    /** Python: test_check_rows_explains_degrees_and_minutes_rows. */
+    @Test
+    fun checkRowsExplainsDegreesAndMinutesRows() {
+        fun dmRow(vararg cells: String) = DM_COLUMNS.zip(cells).toMap()
+        val checked = checkRows(
+            listOf(
+                dmRow("0", "30", "S", "77", "22.559", "E", "5"),
+                dmRow("12.5", "0", "N", "77", "60", "E", "5"),
+                dmRow("", "", "N", "", "", "E", ""), // a side alone is a blank row
+                dmRow("", "", "S", "", "", "W", "5"),
+                dmRow("95", "0", "N", "77", "0", "E", "5"),
+            ),
+        )
+        assertEquals(listOf(-0.5), checked.kept.map { it.value.lat })
+        assertEquals(
+            listOf(
+                RowProblem(
+                    1,
+                    "Latitude degrees '12.5' are not a whole number (write the rest as " +
+                        "minutes); Longitude has 60 minutes; minutes must be below 60",
+                ),
+                RowProblem(3, "Latitude is empty; Longitude is empty"),
+                RowProblem(4, "Latitude 95 is outside -90 to 90"),
+            ),
+            checked.problems,
+        )
     }
 
     @Test
