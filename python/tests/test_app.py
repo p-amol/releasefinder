@@ -127,6 +127,37 @@ def test_a_southern_anchor_in_degrees_and_minutes():
     assert at.sidebar.text_input(key="anchor-Latitude").value == "-0.5"
 
 
+def test_the_anchor_survives_being_unticked():
+    """
+    Unticking "Anchor-drop position" hides its fields; ticking it again
+    brings back what was typed, also after switching the format meanwhile.
+    """
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+
+    def anchor_box():
+        return next(c for c in at.sidebar.checkbox if c.label == "Anchor-drop position")
+
+    anchor_box().check().run()
+    at.sidebar.text_input(key="anchor-Latitude").input("-0.5").run()
+    anchor_box().uncheck().run()
+    anchor_box().check().run()
+    assert at.sidebar.text_input(key="anchor-Latitude").value == "-0.5"
+
+    anchor_box().uncheck().run()
+    switch_format(at, "Degrees and minutes")
+    anchor_box().check().run()
+    assert at.sidebar.text_input(key="anchor-Latitude-deg").value == "0"
+    assert at.sidebar.text_input(key="anchor-Latitude-min").value == "30"
+    assert at.sidebar.button_group(key="anchor-Latitude-side").value == "S"
+
+    # The longitude is hidden while the latitude is empty, and comes back.
+    switch_format(at, "Decimal degrees")
+    at.sidebar.text_input(key="anchor-Longitude").input("77.5").run()
+    at.sidebar.text_input(key="anchor-Latitude").input("").run()
+    at.sidebar.text_input(key="anchor-Latitude").input("1").run()
+    assert at.sidebar.text_input(key="anchor-Longitude").value == "77.5"
+
+
 def test_fitting_depth_needs_four_rows():
     at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
     fit_depth = next(
