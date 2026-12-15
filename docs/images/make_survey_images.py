@@ -6,8 +6,8 @@ the same pictures. Run from the python/ folder:
 
     .venv/bin/python ../docs/images/make_survey_images.py
 
-The pictures are sketches, not to scale. Blue marks what the user measures
-and enters, green what the app finds, grey dashes what is optional. Lettering is large because a phone
+The pictures are sketches, not to scale. Blue marks only what the user types
+into the app, green what the app finds, grey dashes what is optional. Lettering is large because a phone
 shows the picture only about 6 cm wide.
 """
 
@@ -43,7 +43,18 @@ def canvas(height):
     return fig, ax
 
 
-def label(ax, x, y, text, color=TEXT, ha="center", va="center", size=SIZE, bold=False):
+def label(
+    ax,
+    x,
+    y,
+    text,
+    color=TEXT,
+    ha="center",
+    va="center",
+    size=SIZE,
+    bold=False,
+    alpha=0.8,
+):
     ax.text(
         x,
         y,
@@ -55,7 +66,7 @@ def label(ax, x, y, text, color=TEXT, ha="center", va="center", size=SIZE, bold=
         fontweight="bold" if bold else "normal",
         linespacing=1.15,
         zorder=10,
-        bbox={"facecolor": "white", "alpha": 0.8, "edgecolor": "none", "pad": 1.2},
+        bbox={"facecolor": "white", "alpha": alpha, "edgecolor": "none", "pad": 1.2},
     )
 
 
@@ -152,27 +163,33 @@ def deployment():
     )
     label(ax, 56, 65, "Slant range\n(optional,\nafter landing)", MUTED, size=SIZE - 2)
 
-    # The echo sounder, beside the ship, and the two small corrections to it.
+    # The one depth to enter: from the transducer down to the release.
+    ax.plot([release[0] + 2, drop_x], [release[1]] * 2, color=MUTED, lw=1, ls=":")
+    arrow(ax, transducer, (drop_x, release[1]), ENTER, width=3)
+    label(ax, drop_x, 83, "Release\ndepth", ENTER, size=SIZE - 1, bold=True, alpha=1)
+
+    # What it is worked out from, not entered, so not blue: the echo sounder,
+    # beside the ship, and the two small corrections to it.
     depth_x = 81
-    arrow(ax, (depth_x, surface), (depth_x, seabed), ENTER)
+    arrow(ax, (depth_x, surface), (depth_x, seabed), TEXT, width=1.8)
     label(
         ax,
         depth_x + 2,
         69,
         "A\nEcho\nsounder",
-        ENTER,
+        TEXT,
         ha="left",
         size=SIZE - 2,
         bold=True,
     )
-    arrow(ax, (land_x - 9, seabed), (land_x - 9, release[1]), ENTER, width=1.8)
-    label(ax, land_x - 13.5, seabed + 5, "B", ENTER, bold=True)
-    ax.plot([drop_x - 12, drop_x], [surface - 2.5] * 2, color=ENTER, lw=1, zorder=6)
-    ax.plot([drop_x - 11] * 2, [surface, surface - 2.5], color=ENTER, lw=2.5, zorder=6)
-    label(ax, drop_x - 15, surface - 4, "C", ENTER, bold=True)
+    arrow(ax, (land_x - 9, seabed), (land_x - 9, release[1]), TEXT, width=1.8)
+    label(ax, land_x - 13.5, seabed + 5, "B", TEXT, bold=True)
+    ax.plot([drop_x - 12, drop_x], [surface - 2.5] * 2, color=TEXT, lw=1, zorder=6)
+    ax.plot([drop_x - 11] * 2, [surface, surface - 2.5], color=TEXT, lw=2.5, zorder=6)
+    label(ax, drop_x - 15, surface - 4, "C", TEXT, bold=True)
 
     # The fall-back: the mooring does not land under the anchor-drop position.
-    ax.plot([drop_x] * 2, [surface - 3, seabed], color=MUTED, lw=1.2, ls=":", zorder=3)
+    ax.plot([drop_x] * 2, [release[1], seabed], color=MUTED, lw=1.2, ls=":", zorder=3)
     arrow(ax, (drop_x, seabed + 2), (land_x + 4, seabed + 2), MUTED, style="->")
     label(ax, 50.5, seabed + 6.5, "a few hundred m", size=SIZE - 2)
     ax.text(
@@ -186,16 +203,20 @@ def deployment():
         fontweight="bold",
     )
 
-    ax.text(
-        50,
-        23,
-        "Release depth = A \N{MINUS SIGN} B \N{MINUS SIGN} C",
-        ha="center",
-        va="center",
-        fontsize=SIZE + 1,
-        color=ENTER,
-        fontweight="bold",
-    )
+    for text, color, ha in (
+        ("Enter release depth ", ENTER, "right"),
+        ("= A \N{MINUS SIGN} B \N{MINUS SIGN} C", TEXT, "left"),
+    ):
+        ax.text(
+            61,
+            23,
+            text,
+            ha=ha,
+            va="center",
+            fontsize=SIZE + 1,
+            color=color,
+            fontweight="bold",
+        )
     ax.text(
         50,
         14.5,

@@ -64,7 +64,7 @@ fun GuideTab(modifier: Modifier = Modifier) {
         Heading("What to measure and enter")
         Picture(
             R.drawable.survey_deployment,
-            "At deployment: note the anchor-drop position and the depth. Not to scale.",
+            "At deployment: enter the anchor-drop position and the release depth. Not to scale.",
             "Side view of a deployment. The ship is at the anchor-drop position; the mooring lands" +
             " a few hundred metres away. You enter the anchor-drop position and the release depth: " +
             "echo-sounder water depth minus the release's height above the seabed minus the " +
