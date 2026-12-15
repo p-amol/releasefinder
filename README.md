@@ -13,10 +13,20 @@ the anchor-drop position.
 Blue is what you enter, green is what the app finds. The sketches are not to
 scale. The ranges that find the mooring are those in the second picture.
 
-| Deployment | Before recovery |
-|---|---|
-| ![Side view of a deployment. The ship is at the anchor-drop position; the mooring lands a few hundred metres away. You enter the anchor-drop position and the release depth: echo-sounder water depth minus the release's height above the seabed minus the transducer's depth below the surface. A slant range from here, after landing, is optional.](python/src/releasefinder/images/survey_deployment.png) | ![Four ship positions around the anchor drop, about 1.5 times the depth away. You enter the latitude, longitude and slant range at each; the app finds the release where the ranges meet, away from the anchor drop. At least 3 positions, 4 or more to check the result.](python/src/releasefinder/images/survey_recovery.png) |
-| Enter the anchor-drop position and one depth, the release depth; A, B and C are only for working it out. With the anchor-drop position, the app shows how far away the mooring landed. A slant range from here is an optional extra: take it after the mooring has landed. On its own it cannot find the mooring. | Range from all round, about 1.5 × the depth away. One ship moves from position to position. |
+<table>
+<tr>
+<th width="50%">Deployment</th>
+<th width="50%">Before recovery</th>
+</tr>
+<tr valign="top">
+<td width="50%"><img src="python/src/releasefinder/images/survey_deployment.png" width="100%" alt="Side view of a deployment. The ship is at the anchor-drop position; the mooring lands a few hundred metres away. You enter the anchor-drop position and the release depth: echo-sounder water depth minus the release's height above the seabed minus the transducer's depth below the surface. A slant range from here, after landing, is optional."></td>
+<td width="50%"><img src="python/src/releasefinder/images/survey_recovery.png" width="100%" alt="Four ship positions around the anchor drop, about 1.5 times the depth away. You enter the latitude, longitude and slant range at each; the app finds the release where the ranges meet, away from the anchor drop. At least 3 positions, 4 or more to check the result."></td>
+</tr>
+<tr valign="top">
+<td>Enter the anchor-drop position and one depth, the release depth; A, B and C are only for working it out. With the anchor-drop position, the app shows how far away the mooring landed. A slant range from here is an optional extra: take it after the mooring has landed. On its own it cannot find the mooring.</td>
+<td>Range from all round, about 1.5 × the depth away. One ship moves from position to position.</td>
+</tr>
+</table>
 
 ## Repository layout
 
@@ -31,7 +41,7 @@ scale. The ranges that find the mooring are those in the second picture.
 
 Download the APK from the
 **[latest release](https://github.com/p-amol/releasefinder/releases/latest)**
-(`releasefinder-<version>.apk`, about 1.3 MB) on the phone and open it.
+(`releasefinder-<version>.apk`, about 1.6 MB) on the phone and open it.
 Android asks once to allow installing apps from the browser or file manager
 used; allow it, then choose **Install**. The app needs no internet at sea.
 
