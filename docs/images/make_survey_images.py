@@ -7,7 +7,7 @@ the same pictures. Run from the python/ folder:
     .venv/bin/python ../docs/images/make_survey_images.py
 
 The pictures are sketches, not to scale. Blue marks what the user measures
-and enters, green what the app finds. Lettering is large because a phone
+and enters, green what the app finds, grey dashes what is optional. Lettering is large because a phone
 shows the picture only about 6 cm wide.
 """
 
@@ -112,7 +112,7 @@ def key(ax, y):
 
 
 def deployment():
-    """Side view: where the numbers for one ship come from."""
+    """Side view: the anchor-drop position and the release depth to note."""
     fig, ax = canvas(122)
     surface, seabed, drop_x, land_x = 100, 40, 68, 27
     ax.add_patch(Rectangle((0, seabed), 100, surface - seabed, color=SEA))
@@ -141,8 +141,16 @@ def deployment():
     label(ax, land_x - 4, release[1] + 7, "Release", FIND, ha="right", bold=True)
 
     transducer = (drop_x, surface - 2.5)
-    arrow(ax, transducer, (release[0] + 2.2, release[1] + 1.8), ENTER, width=3)
-    label(ax, 47, 79, "Slant range", ENTER, bold=True)
+    # Optional, so thin and grey: one range from here cannot find the mooring.
+    ax.plot(
+        [transducer[0], release[0] + 2.2],
+        [transducer[1], release[1] + 1.8],
+        color=MUTED,
+        lw=1.8,
+        ls="--",
+        zorder=6,
+    )
+    label(ax, 56, 65, "Slant range\n(optional,\nafter landing)", MUTED, size=SIZE - 2)
 
     # The echo sounder, beside the ship, and the two small corrections to it.
     depth_x = 81

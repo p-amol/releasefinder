@@ -35,7 +35,9 @@ val SURVEY_GUIDANCE = listOf(
         "side only leave the position poorly fixed across the track, or even mirrored to " +
         "the other side of it.",
     "3. Add a range from nearly overhead if the depth is uncertain." to
-        "It measures the depth almost directly (switch on \"Fit the depth from the ranges\").",
+        "It measures the depth almost directly (switch on \"Fit the depth from the ranges\"). " +
+        "At a deployment, take it once the mooring has landed, when repeated ranges stop " +
+        "changing, and note the ship's position then. On its own it cannot find the mooring.",
     "4. Enter the transducer's position, not the GPS antenna's." to
         "On many ships the antenna is tens of metres from the transducer. Measure the " +
         "offset (forward and to starboard) and correct for it, or have the ship's system " +
@@ -62,11 +64,12 @@ fun GuideTab(modifier: Modifier = Modifier) {
         Heading("What to measure and enter")
         Picture(
             R.drawable.survey_deployment,
-            "Deployment: the numbers for one ship position. Not to scale.",
+            "At deployment: note the anchor-drop position and the depth. Not to scale.",
             "Side view of a deployment. The ship is at the anchor-drop position; the mooring lands" +
-            " a few hundred metres away. You enter the slant range from ship to release, and the " +
-            "release depth: echo-sounder water depth minus the release's height above the seabed " +
-            "minus the transducer's depth below the surface.",
+            " a few hundred metres away. You enter the anchor-drop position and the release depth: " +
+            "echo-sounder water depth minus the release's height above the seabed minus the " +
+            "transducer's depth below the surface. A slant range from here, after landing, is " +
+            "optional.",
         )
         Picture(
             R.drawable.survey_recovery,
