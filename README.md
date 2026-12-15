@@ -41,7 +41,7 @@ scale. The ranges that find the mooring are those in the second picture.
 
 Download the APK from the
 **[latest release](https://github.com/p-amol/releasefinder/releases/latest)**
-(`releasefinder-<version>.apk`, about 1.3 MB) on the phone and open it.
+(`releasefinder-<version>.apk`, about 1.6 MB) on the phone and open it.
 Android asks once to allow installing apps from the browser or file manager
 used; allow it, then choose **Install**. The app needs no internet at sea.
 
