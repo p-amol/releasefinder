@@ -15,7 +15,7 @@ the anchor-drop position.
 | `python/` | Python package `releasefinder`: solver, plots and a Streamlit app. The reference implementation. |
 | `android/` | Kotlin Android app for use at sea. See [android/README.md](android/README.md). |
 | `testdata/` | Survey cases with expected results, shared by the Python and Kotlin test suites so the two stay in agreement. |
-| `docs/` | Roadmap, and a [guide to the code](docs/guide/README.md) that explains the methods step by step. |
+| `docs/` | Roadmap, a [cruise log sheet](docs/cruise-log/README.md), and a [guide to the code](docs/guide/README.md) that explains the methods step by step. |
 
 ## Install the Android app
 
@@ -46,6 +46,9 @@ See [python/README.md](python/README.md) for the input format.
 Range from positions spread around the drop site, ideally on a circle with a
 radius of more than 1.5 × the water depth. Ranges taken close to overhead
 locate the release poorly in the horizontal.
+
+Going to sea? The [cruise log sheet](docs/cruise-log/README.md) lists what to
+write down during a recovery.
 
 ## Known issues
 

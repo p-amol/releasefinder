@@ -558,6 +558,26 @@ def read(monkeypatch, content, name="survey.csv"):
     return app.read_survey_csv(uploaded), warnings.messages, errors.messages
 
 
+CRUISE_LOG = TESTDATA.parent / "docs" / "cruise-log"
+
+
+def test_cruise_log_before_release_opens(monkeypatch):
+    """The blank log, filled in with time and notes, opens without complaint."""
+    header = (CRUISE_LOG / "ranges_before_release.csv").read_text()
+    row = "2026-12-15 06:10:05,-0 00.5203,77.375983,5.139,first range\n"
+    df, warnings, errors = read(monkeypatch, (header + row).encode())
+    assert (len(df), warnings, errors) == (1, [], [])
+
+
+def test_cruise_log_after_release_is_refused(monkeypatch):
+    """Ranges to a moving mooring must not be taken for a survey."""
+    header = (CRUISE_LOG / "recovery_log.csv").read_text()
+    row = "2026-12-15 07:10:05,range,-0.008671,77.375983,5.139,,,\n"
+    df, _, errors = read(monkeypatch, (header + row).encode())
+    assert df is None
+    assert "Missing: Distance (km)" in errors[0]
+
+
 def test_skipped_csv_rows_are_reported_by_line_number(monkeypatch):
     kept, warnings, errors = read(monkeypatch, MESSY_CSV)
 

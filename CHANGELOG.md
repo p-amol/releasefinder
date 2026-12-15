@@ -6,6 +6,13 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Added
+
+- A cruise log sheet in `docs/cruise-log/`: what to record during a mooring
+  recovery, with two blank CSV files. The one for ranges before the release
+  opens in both apps; the one for after it does not, because ranges to a
+  moving mooring would spoil the fix.
+
 ### Changed
 
 - Both apps: "Fit the depth from the ranges" now works with three ranges

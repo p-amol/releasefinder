@@ -148,6 +148,9 @@ Notes:
   over time: the ship should keep moving around the release.
 - Output: the drift direction and speed with their uncertainties, and an
   estimate of where and when it reaches the surface (depth 0).
+- **Waiting for field data** (December 2026): how fast ranges can be taken and
+  how the mooring really moves decide the design. The
+  [cruise log sheet](cruise-log/README.md) lists what to record.
 - Known from the field: the deck unit still gets ranges after the release,
   so a mooring can be followed while it rises and drifts.
 - Known from the field: the buoy has been sighted 500–700 m (estimated by
