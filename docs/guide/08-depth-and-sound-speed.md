@@ -23,8 +23,7 @@ unusual.
 
 With `fit_depth=True`, depth becomes a third unknown alongside east and north.
 Nothing else changes: it gets its own Jacobian column (chapter 5), and the
-depth you pass in is only the starting guess. Fitting three unknowns needs at
-least four ranges (one spare, chapter 5).
+depth you pass in is only the starting guess.
 
 `fix.depth_sigma_m(σ)` gives the uncertainty of the fitted depth: the square
 root of its diagonal entry in the covariance (chapter 6), times σ. Multiply by
@@ -62,6 +61,37 @@ Three ideas explain this table.
 A range from **near overhead** is the single best measurement of depth,
 because it is almost entirely vertical. That is one more reason the new solver
 fits slant ranges directly (chapter 3): the prototype rejected such ranges.
+
+### Three ranges: allowed, but unchecked
+
+Chapter 5 asks for one range more than there are unknowns. For depth the
+solver makes an exception and accepts three ranges for its three unknowns,
+because at sea three may be all there are, and a poor depth can do more harm
+than none. 95% position error, 4000 m deep, range errors 5 m, release within
+300 m of the middle of the survey (simulated):
+
+| Three ships | Depth given, exact | Depth given, 100 m too shallow | Depth fitted |
+|---|---|---|---|
+| All round, 1.5 × depth | 12 m | 13 m | 12 m |
+| All round, 0.4 × depth | 27 m | 122 m | 25–28 m |
+| One side, 1.5 × depth | 11 m | 96 m | 28–32 m |
+| One side, 0.4 × depth | 28 m | 372 m | 62–65 m |
+
+Why can three ranges do without the depth at all? Every squared range contains
+the same depth², so subtracting one squared range from another cancels it
+(`_first_estimates` in chapter 5 uses exactly this). What is left fixes east and
+north, as long as the ships are not in a line.
+
+**The price is that nothing checks the answer.** Three unknowns can always
+match three ranges exactly, so the misfit is zero even when a range is wrong.
+In a simulated survey with one range 200 m too long, the fix was 163 m off from
+1.5 × the depth and 369 m off from 0.4 ×, and the misfit still said 0.0 m. So the
+solver adds the `no_spare` warning. It suggests two checks:
+
+- **Compare the fitted depth with the echo sounder's.** A large difference
+  means a range is wrong. A small one is encouraging but no proof: the 200 m
+  mistake changed the fitted depth by 114 m and 53 m in those two surveys.
+- **Take a fourth range.** Then the misfit shows the mistake.
 
 ### `depth_poor`
 
@@ -142,12 +172,16 @@ fitted factor less certain than ±1% adds little.
 
 ## Back to the example survey
 
-The example has only three ranges, so it can fit neither depth nor sound
-speed. But its residuals are all negative (−9.7, −10.5, −16.4 m): every
+The example has only three ranges, so it cannot fit the sound speed. Its
+residuals are all negative (−9.7, −10.5, −16.4 m): every
 measured range is shorter than predicted. That is the signature of a
 systematic error, such as a given depth slightly too large or a sound speed
-assumed slightly too slow. A fourth or fifth range, ideally one from nearly
-overhead, would let the solver say which.
+assumed slightly too slow.
+
+It can fit the depth, unchecked: 4730 ± 6 m instead of the 4744 m given, and
+the position moves by 10 m. The difference of 14 m (0.3%) is well within an echo
+sounder's error, so nothing suggests a wrong range. A fourth or fifth range,
+ideally one from nearly overhead, would tell depth and sound speed apart.
 
 ## Try it yourself
 

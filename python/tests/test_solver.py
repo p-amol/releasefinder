@@ -8,7 +8,7 @@ import pytest
 
 from releasefinder import solver
 from releasefinder.geodesy import LocalFrame, geodetic_to_ecef
-from releasefinder.solver import Fix, geometry_warnings, locate
+from releasefinder.solver import Fix, geometry_warnings, locate, ranges_needed
 
 TESTDATA = Path(__file__).resolve().parents[2] / "testdata"
 
@@ -385,10 +385,48 @@ def test_fit_depth_recovers_truth_from_a_poor_guess(lat, lon):
     assert miss_m(fix, lat, lon) < 0.01
 
 
-def test_fit_depth_needs_four_ranges():
+def test_fit_depth_needs_three_ranges():
     lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000, n=3)
-    with pytest.raises(ValueError, match="at least 4 ranges to fit depth"):
-        locate(lats, lons, ranges, depth_m=4000, fit_depth=True)
+    with pytest.raises(ValueError, match="at least 3 ranges to fit depth"):
+        locate(lats[:2], lons[:2], ranges[:2], depth_m=4000, fit_depth=True)
+
+
+def test_ranges_needed():
+    assert ranges_needed() == 3
+    assert ranges_needed(fit_depth=True) == 3
+    assert ranges_needed(fit_sound_speed=True) == 4
+    assert ranges_needed(fit_depth=True, fit_sound_speed=True) == 5
+
+
+@pytest.mark.parametrize(
+    "bearings_deg", [[0, 120, 240], [30, 90, 150]], ids=["surrounded", "one-sided"]
+)
+def test_three_ranges_fit_depth_from_a_poor_guess(bearings_deg):
+    """Close in, a depth 300 m off ruins the fix; fitting it does not."""
+    lats, lons, ranges = survey(
+        30.0, 20.0, depth_m=4000, radius_m=1600, bearings_deg=bearings_deg
+    )
+    fitted = locate(lats, lons, ranges, depth_m=3700, fit_depth=True)
+    assert fitted.converged
+    assert miss_m(fitted, 30.0, 20.0) < 0.01
+    assert fitted.depth_m == pytest.approx(4000, abs=0.01)
+    assert "no_spare" in codes(fitted)
+
+
+def test_three_ranges_hide_a_wrong_one():
+    """Why "no_spare" warns: the misfit stays zero, a fourth range shows it."""
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000, n=3)
+    ranges[0] += 200
+    fix = locate(lats, lons, ranges, depth_m=4000, fit_depth=True)
+    assert miss_m(fix, 30.0, 20.0) > 100
+    assert fix.rms_m < 0.01
+    assert codes(fix) == ["no_spare"]
+
+    lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000, n=4)
+    ranges[0] += 200
+    checked = locate(lats, lons, ranges, depth_m=4000, fit_depth=True)
+    assert checked.rms_m > 50
+    assert "no_spare" not in codes(checked)
 
 
 def test_depth_sigma_only_when_fitted():

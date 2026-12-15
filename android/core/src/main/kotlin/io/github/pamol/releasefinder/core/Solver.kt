@@ -26,9 +26,23 @@ import kotlin.math.sqrt
 const val MIN_STATIONS = 3
 
 // The solver's unknowns, in order. East and north are always solved for;
-// depth and the sound-speed factor optionally. Fitting needs at least one
-// range more than there are unknowns, so that the fit can be checked.
+// depth and the sound-speed factor optionally (see [rangesNeeded]).
 val PARAMETERS = listOf("east", "north", "depth", "sound_speed")
+
+/**
+ * The fewest ranges [locate] accepts with these options.
+ *
+ * Normally one more than there are unknowns, so that the misfit can show
+ * whether the ranges agree. Fitting depth alone is the exception: three
+ * ranges for three unknowns. That leaves nothing to check the fit with (see
+ * the "no_spare" warning), but when only three ranges could be taken it is
+ * better than relying on a poor depth, which can move the fix much further.
+ */
+fun rangesNeeded(fitDepth: Boolean = false, fitSoundSpeed: Boolean = false): Int {
+    val spare = if (fitSoundSpeed) 1 else 0
+    val unknowns = 2 + (if (fitDepth) 1 else 0) + (if (fitSoundSpeed) 1 else 0)
+    return max(MIN_STATIONS, unknowns + spare)
+}
 
 // Stations whose spread across their main axis is less than this fraction of
 // their spread along it are treated as lying in a line.
@@ -392,7 +406,8 @@ internal fun refine(
  * @param slantRangesM measured slant range from each position, in metres.
  * @param depthM depth of the release below the transducer, in metres. With
  *     [fitDepth], only a starting guess: the water depth will do.
- * @param fitDepth solve for the depth as well (needs at least 4 ranges).
+ * @param fitDepth solve for the depth as well. Three ranges are enough, but
+ *     only a fourth can show that one of them is wrong.
  * @param fitSoundSpeed solve for a factor k with measured range = k * true
  *     distance (needs at least 4 ranges, 5 with [fitDepth]).
  * @param maxIterations give up after this many refinement steps.
@@ -416,7 +431,7 @@ fun locate(
     }
     val free = listOf(0, 1) + (if (fitDepth) listOf(2) else listOf()) +
         (if (fitSoundSpeed) listOf(3) else listOf())
-    val needed = max(MIN_STATIONS, free.size + 1)
+    val needed = rangesNeeded(fitDepth, fitSoundSpeed)
     require(ranges.size >= needed) {
         val fitted = free.drop(2).map { PARAMETERS[it].replace("_", " ") }
         val what = if (fitted.isEmpty()) "" else " to fit ${fitted.joinToString(" and ")}"
@@ -545,7 +560,7 @@ const val SOUND_SPEED_LIMIT = 0.01
 
 /** A weakness of the survey layout, with a stable code for programs. */
 data class GeometryWarning(
-    /** "mirror", "depth_poor", "sound_speed_poor", "elongated" or "one_sided" */
+    /** "mirror", "no_spare", "depth_poor", "sound_speed_poor", "elongated" or "one_sided" */
     val code: String,
     val message: String,
 )
@@ -582,6 +597,17 @@ fun geometryWarnings(fix: Fix, rangeSigmaM: Double): List<GeometryWarning> {
                     "the track.",
             )
         }
+    }
+
+    if (fix.residualsM.size == fix.parameters.size) {
+        warnings += GeometryWarning(
+            "no_spare",
+            "Three ranges are just enough to fit the position and the depth, " +
+                "so the misfit is always zero and cannot show a wrong range. " +
+                "Compare the fitted depth (${fixed(fix.depthM, 0)} m) with the echo " +
+                "sounder: a large difference means a range is wrong. Add a " +
+                "fourth range to check the position.",
+        )
     }
 
     if (fix.depthFitted) {

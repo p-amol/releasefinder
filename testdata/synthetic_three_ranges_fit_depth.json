@@ -1,0 +1,30 @@
+{
+  "name": "synthetic_three_ranges_fit_depth",
+  "description": "Depth fitted from only three ranges, taken close in (1.6 km circle) round a release 4000 m down at 2N 77E; the solver starts from 3700 m. Nothing is left over to check the fit.",
+  "depth_km": 3.7,
+  "stations": [
+    {"lat": 2.011084433, "lon": 77.009244471, "slant_range_km": 4.306665},
+    {"lat": 1.986402889, "lon": 77.004918807, "slant_range_km": 4.310502},
+    {"lat": 2.002512581, "lon": 76.985836723, "slant_range_km": 4.306815}
+  ],
+  "options": {
+    "fit_depth": true,
+    "fit_sound_speed": false,
+    "range_sigma_m": 5.0
+  },
+  "truth": {
+    "lat": 2.0,
+    "lon": 77.0,
+    "depth_km": 4.0,
+    "tolerance_m": 41
+  },
+  "expected": {
+    "lat": 2.00005816,
+    "lon": 76.999981181,
+    "tolerance_m": 0.01,
+    "warnings": [
+      "no_spare"
+    ],
+    "depth_km": 4.0000476
+  }
+}

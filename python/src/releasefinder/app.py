@@ -14,7 +14,7 @@ import streamlit as st
 
 from releasefinder.geodesy import LocalFrame
 from releasefinder.plot import survey_3d, survey_map
-from releasefinder.solver import geometry_warnings, locate
+from releasefinder.solver import geometry_warnings, locate, ranges_needed
 
 # Table columns. "Distance (km)" is the measured slant range; the name is kept
 # so that CSV files written for the earlier version still load.
@@ -399,7 +399,8 @@ def results_table(fix, ranges_m):
                 (r - res) / 1000
                 for r, res in zip(ranges_m, fix.residuals_m, strict=True)
             ],
-            "Misfit (m)": [round(float(res), 1) for res in fix.residuals_m],
+            # Adding 0.0 turns a rounded -0.0 into 0.0.
+            "Misfit (m)": [round(float(res), 1) + 0.0 for res in fix.residuals_m],
         }
     )
 
@@ -854,8 +855,8 @@ def main():
         )
         fit_depth = st.checkbox(
             "Fit the depth from the ranges",
-            help="Needs at least 4 ranges. The depth above is then only a "
-            "starting guess.",
+            help="Needs at least 3 ranges, and a 4th to check the result. The "
+            "depth above is then only a starting guess.",
         )
 
         st.header("Options")
@@ -899,7 +900,7 @@ def main():
             "These rows are left out:\n\n"
             + describe_problems(problems, lambda i: f"Row {i + 1}")
         )
-    needed = max(3, 2 + fit_depth + fit_sound_speed + 1)
+    needed = ranges_needed(fit_depth, fit_sound_speed)
     if len(rows) < needed:
         st.warning(f"At least {needed} complete rows are needed with these options.")
     elif calculate_pressed:

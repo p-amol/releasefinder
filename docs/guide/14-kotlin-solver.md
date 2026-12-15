@@ -68,7 +68,7 @@ of the ships, so the Kotlin starts there too.
 - **Python's `% 360` is `mod(360.0)`**, again (chapter 13), in the station
   bearings.
 - **`ValueError` becomes `IllegalArgumentException`**, thrown by `require`,
-  with the same messages ("need at least 4 ranges to fit depth, got 3").
+  with the same messages ("need at least 3 ranges to fit depth, got 2").
 - **`Fix` is a plain class, not a data class.** A data class compares by
   value, but for arrays Kotlin compares *identity* (is it the same array
   object?), so the generated comparison would be misleading.

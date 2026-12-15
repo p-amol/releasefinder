@@ -65,7 +65,7 @@ class ResultReportTest {
 
     @Test
     fun anIncompleteFormSaysWhatIsMissing() {
-        val form = SurveyForm.example().copy(fitDepth = true, depthM = "", anchorOn = true, anchorLat = "95")
+        val form = SurveyForm.example().copy(fitSoundSpeed = true, depthM = "", anchorOn = true, anchorLat = "95")
         assertEquals(
             Outcome.NotReady(
                 listOf(
@@ -93,5 +93,14 @@ class ResultReportTest {
         assertEquals("1 row is left out (see the Survey tab).", texts[0])
         assertTrue(texts[1].startsWith("Fitted depth: "), texts[1])
         assertEquals(4, report.ships.size)
+    }
+
+    /** Three ranges are enough, with a warning that nothing checks them. */
+    @Test
+    fun depthFittedFromTheThreeExampleRanges() {
+        val report = located(SurveyForm.example().copy(fitDepth = true))
+        assertTrue(report.notices.any { it.text.startsWith("Fitted depth: 4730 m") })
+        assertTrue(report.notices.any { it.text.startsWith("Three ranges are just enough") })
+        assertEquals(listOf("0.0", "0.0", "0.0"), report.ships.map { it.misfitM })
     }
 }

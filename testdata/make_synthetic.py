@@ -96,6 +96,16 @@ CASES = [
         "depth_guess_km": 4.8,
         "options": {"fit_depth": True, "fit_sound_speed": True},
     },
+    {
+        "name": "synthetic_three_ranges_fit_depth",
+        "description": "Depth fitted from only three ranges, taken close in "
+        "(1.6 km circle) round a release 4000 m down at 2N 77E; the solver "
+        "starts from 3700 m. Nothing is left over to check the fit.",
+        "truth": {"lat": 2.0, "lon": 77.0, "depth_km": 4.0},
+        "ships": ring(1600, every(3, 40)),
+        "depth_guess_km": 3.7,
+        "options": {"fit_depth": True},
+    },
 ]
 
 

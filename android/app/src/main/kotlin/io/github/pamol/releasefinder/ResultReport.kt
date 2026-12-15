@@ -154,7 +154,7 @@ fun resultReport(
                 ship = "${i + 1}",
                 measuredKm = fixed(rangesM[i] / 1000, 3),
                 predictedKm = fixed((rangesM[i] - fix.residualsM[i]) / 1000, 3),
-                misfitM = fixed(fix.residualsM[i], 1),
+                misfitM = fixed(fix.residualsM[i], 1).let { if (it == "-0.0") "0.0" else it },
             )
         },
         map = surveyMapData(lats, lons, rangesM, fix, anchor, rangeSigmaM),

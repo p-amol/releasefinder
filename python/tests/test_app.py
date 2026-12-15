@@ -158,13 +158,36 @@ def test_the_anchor_survives_being_unticked():
     assert at.sidebar.text_input(key="anchor-Longitude").value == "77.5"
 
 
-def test_fitting_depth_needs_four_rows():
+def tick(at, label):
+    next(c for c in at.sidebar.checkbox if c.label.startswith(label)).check().run()
+
+
+def test_fitting_sound_speed_needs_four_rows():
     at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
-    fit_depth = next(
-        c for c in at.sidebar.checkbox if c.label.startswith("Fit the depth")
-    )
-    fit_depth.check().run()
+    tick(at, "Fit a sound-speed")
     assert any("At least 4 complete rows" in w.value for w in at.warning)
+
+
+def test_depth_fitted_from_the_three_example_ranges():
+    """Three ranges are enough, with a warning that nothing checks them."""
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+    tick(at, "Fit the depth")
+    assert not at.warning
+    at.sidebar.button[0].click().run()
+    assert not at.exception
+    metrics = {m.label: m.value for m in at.metric}
+    assert metrics["Depth (fitted)"] == "4730 m"
+    assert metrics["RMS misfit"] == "0.0 m"
+    assert [w.value.split(" are")[0] for w in at.warning] == ["Three ranges"]
+
+
+def test_tiny_misfits_are_not_shown_as_minus_zero():
+    from types import SimpleNamespace
+
+    from releasefinder.app import results_table
+
+    table = results_table(SimpleNamespace(residuals_m=[-1e-9, -1.24]), [5000, 5000])
+    assert [str(m) for m in table["Misfit (m)"]] == ["0.0", "-1.2"]
 
 
 def test_depth_from_an_earlier_version_csv():

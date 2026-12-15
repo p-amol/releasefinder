@@ -40,8 +40,10 @@ free = [0, 1] + [2] * fit_depth + [3] * fit_sound_speed
 **Why at least one range more than unknowns?** With exactly as many ranges as
 unknowns, the solver can usually fit them all *perfectly*, whatever the
 errors, and there is nothing left over to show whether the answer is any good.
-One extra range lets the misfit reveal inconsistency. That is why `needed` is
-`len(free) + 1` (and never less than 3).
+One extra range lets the misfit reveal inconsistency. That is why
+`ranges_needed()` normally asks for one more than the unknowns (and never less
+than 3). Fitting depth alone is the one exception, with three ranges for three
+unknowns: chapter 8 explains why, and what the app warns about.
 
 ## 2. Into metres
 

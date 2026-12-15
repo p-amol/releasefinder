@@ -6,6 +6,17 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Changed
+
+- Both apps: "Fit the depth from the ranges" now works with three ranges
+  (it needed four), so a survey of three ranges no longer depends on the
+  echo-sounder depth. A new warning says that three ranges leave nothing to
+  check the result with, and how to check it.
+
+### Fixed
+
+- Android: a misfit that rounds to zero is shown as 0.0, never -0.0.
+
 ## [0.2.0] - 2026-12-11
 
 ### Added

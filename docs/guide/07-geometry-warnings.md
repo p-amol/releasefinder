@@ -57,13 +57,15 @@ its own translated text for each code. The message is for people.
 | Code | When it fires | What it means |
 |---|---|---|
 | `mirror` | The other side fits nearly as well (see below) | Cannot tell which side of the track the release is on |
+| `no_spare` | Depth is fitted from exactly three ranges | The fit is always perfect, so a wrong range cannot show. See chapter 8 |
 | `depth_poor` | A fitted depth is uncertain by more than 2% (95%) | See chapter 8 |
 | `sound_speed_poor` | A fitted sound-speed factor is uncertain by more than ±1% (95%) | See chapter 8 |
 | `elongated` | The error ellipse is more than 3× longer than it is wide | Position much less certain in one direction |
 | `one_sided` | All ships are within one half-circle around the release | All ranges from one side |
 
 They are listed in order of how much they matter: a `mirror` warning means the
-position may be wrong by kilometres, the others by tens of metres.
+position may be wrong by kilometres. `no_spare` says nothing has checked the
+ranges, so a mistyped one could go unnoticed. The others mean tens of metres.
 
 ### `mirror`: how much worse is "nearly as well"?
 
