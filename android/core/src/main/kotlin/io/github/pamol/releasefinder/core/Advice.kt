@@ -68,7 +68,7 @@ fun horizontalDistancesM(fix: Fix, lats: List<Double>, lons: List<Double>): List
  *
  * A range error moves the position by about slant / horizontal distance
  * times as much, sqrt(1 + (depth / distance)²): large when the ships stay
- * close (see the Survey guidance).
+ * close (see the Guide tab).
  */
 fun radiusAdvice(fix: Fix, lats: List<Double>, lons: List<Double>): String? {
     val distances = horizontalDistancesM(fix, lats, lons).sorted()
@@ -81,5 +81,5 @@ fun radiusAdvice(fix: Fix, lats: List<Double>, lons: List<Double>): String? {
     return "The ships were typically ${fixed(ratio, 1)} times the depth from the release " +
         "(horizontally), so each range error moved the position about " +
         "${fixed(magnification, 1)} times as far. From ${general(GOOD_RADIUS)} times the depth or " +
-        "more it would be about ${fixed(good, 1)} times. See Survey guidance on the Survey tab."
+        "more it would be about ${fixed(good, 1)} times. See the Guide tab."
 }

@@ -6,6 +6,17 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Added
+
+- Two pictures showing what to measure and enter: one of a deployment seen
+  from the side, one of ranging from all round before a recovery. They are in
+  the README and in the survey guidance of both apps, and work offline.
+
+### Changed
+
+- Android: the survey guidance has moved from the top of the Survey tab to
+  its own Guide tab.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

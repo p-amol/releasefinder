@@ -8,6 +8,7 @@ docs/guide/09-the-app.md.
 
 import math
 import re
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -454,6 +455,37 @@ achieves, usually a few metres. It sets the size of the error ellipse.
 """
 
 
+# The pictures come with the package, so they show offline. They are drawn by
+# docs/images/make_survey_images.py: file, caption, and a description for
+# screen readers.
+IMAGES = Path(__file__).resolve().parent / "images"
+SURVEY_IMAGES = [
+    (
+        "survey_deployment.png",
+        "Deployment: the numbers for one ship position. Not to scale.",
+        "Side view of a deployment. The ship is at the anchor-drop position; "
+        "the mooring lands a few hundred metres away. You enter the slant range"
+        " from ship to release, and the release depth: echo-sounder water depth"
+        " minus the release's height above the seabed minus the transducer's "
+        "depth below the surface.",
+    ),
+    (
+        "survey_recovery.png",
+        "Before recovery: range from all round. Not to scale.",
+        "Four ship positions around the anchor drop, about 1.5 times the depth "
+        "away. You enter the latitude, longitude and slant range at each; the "
+        "app finds the release where the ranges meet, away from the anchor "
+        "drop. At least 3 positions, 4 or more to check the result.",
+    ),
+]
+
+
+def show_survey_images():
+    """The two survey pictures, side by side (one above the other if narrow)."""
+    for column, (name, caption, alt) in zip(st.columns(2), SURVEY_IMAGES, strict=True):
+        column.image(IMAGES / name, caption=caption, alt=alt, width="stretch")
+
+
 def horizontal_distances_m(fix, lats, lons):
     """Horizontal distance (m) from the release to each ship position."""
     frame = LocalFrame(fix.lat, fix.lon)
@@ -791,6 +823,7 @@ def main():
         "at several ship positions. Works offline."
     )
     with st.expander("Survey guidance: how to take good ranges"):
+        show_survey_images()
         st.markdown(SURVEY_GUIDANCE)
 
     with st.sidebar:

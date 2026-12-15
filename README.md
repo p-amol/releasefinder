@@ -8,6 +8,16 @@ Each range is a sphere around the ship's position; `releasefinder` finds the
 seafloor position that best fits all of them and reports how far it is from
 the anchor-drop position.
 
+## What to measure
+
+Blue is what you enter, green is what the app finds. The sketches are not to
+scale.
+
+| Deployment | Before recovery |
+|---|---|
+| ![Side view of a deployment. The ship is at the anchor-drop position; the mooring lands a few hundred metres away. You enter the slant range from ship to release, and the release depth: echo-sounder water depth minus the release's height above the seabed minus the transducer's depth below the surface.](python/src/releasefinder/images/survey_deployment.png) | ![Four ship positions around the anchor drop, about 1.5 times the depth away. You enter the latitude, longitude and slant range at each; the app finds the release where the ranges meet, away from the anchor drop. At least 3 positions, 4 or more to check the result.](python/src/releasefinder/images/survey_recovery.png) |
+| The numbers for one ship position. The anchor-drop position is optional: the app then shows how far away the mooring landed. | Range from all round, about 1.5 × the depth away. One ship moves from position to position. |
+
 ## Repository layout
 
 | Folder | Contents |
@@ -57,7 +67,7 @@ write down during a recovery.
 - **Positions must be the transducer's.** Neither app corrects for the
   distance between the GPS antenna and the transducer, often tens of
   metres. Correct the positions before entering them, or the fix is off by
-  about that offset (see "Survey guidance" in the apps).
+  about that offset (see the survey guidance in the apps).
 - **The error ellipse covers random range errors only.** A wrong depth,
   sound speed or antenna offset moves the fix without enlarging the
   ellipse, so the true error can be larger than the ellipse shows. See
