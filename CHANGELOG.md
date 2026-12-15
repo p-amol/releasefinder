@@ -6,6 +6,15 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-15
+
+### Added
+
+- A cruise log sheet in `docs/cruise-log/`: what to record during a mooring
+  recovery, with two blank CSV files. The one for ranges before the release
+  opens in both apps; the one for after it does not, because ranges to a
+  moving mooring would spoil the fix.
+
 ### Changed
 
 - Both apps: "Fit the depth from the ranges" now works with three ranges
@@ -212,7 +221,8 @@ All notable changes to `releasefinder` are documented in this file. The format i
   (`pyarrow!=25.0.0`); a test runs the app in a fresh process to catch such
   crashes.
 
-[Unreleased]: https://github.com/p-amol/releasefinder/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/p-amol/releasefinder/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/p-amol/releasefinder/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/p-amol/releasefinder/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/p-amol/releasefinder/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/p-amol/releasefinder/releases/tag/v0.1.0

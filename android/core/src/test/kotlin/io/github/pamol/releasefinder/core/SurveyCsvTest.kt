@@ -391,6 +391,26 @@ class SurveyCsvTest {
         assertEquals(listOf(RowProblem(2, "Latitude '45 61' has 61 minutes; minutes must be below 60")), checked.problems)
     }
 
+    /** The headers of docs/cruise-log/: ranges before the release open, later ones must not. */
+    @Test
+    fun cruiseLogOpensOnlyBeforeTheRelease() {
+        val before = readSurveyCsv(
+            "Time (UTC),Latitude,Longitude,Distance (km),Notes\n" +
+                "2026-12-15 06:10:05,-0 00.5203,77.375983,5.139,first range\n",
+            "before.csv",
+        )
+        assertEquals(1, before.stations?.size)
+        assertEquals(emptyList<String>(), before.warnings + before.errors)
+
+        val after = readSurveyCsv(
+            "Time (UTC),Event,Latitude,Longitude,Slant range (km),Buoy bearing (deg true),Buoy distance (m),Notes\n" +
+                "2026-12-15 07:10:05,range,-0.008671,77.375983,5.139,,,\n",
+            "after.csv",
+        )
+        assertEquals(null, after.stations)
+        assertTrue("Missing: Distance (km)" in after.errors[0])
+    }
+
     /**
      * testdata/example_equator_degmin.csv is example_equator.json written in
      * degrees and minutes: the file keeps its text, and the fix is the
