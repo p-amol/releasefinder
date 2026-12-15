@@ -49,11 +49,12 @@ class SurveyFormTest {
     fun neededRowsGrowWithTheUnknowns() {
         val form = SurveyForm.example()
         assertEquals(3, form.neededRows)
-        assertEquals(4, form.copy(fitDepth = true).neededRows)
+        assertEquals(3, form.copy(fitDepth = true).neededRows)
+        assertEquals(4, form.copy(fitSoundSpeed = true).neededRows)
         assertEquals(5, form.copy(fitDepth = true, fitSoundSpeed = true).neededRows)
         assertEquals(
             "At least 4 complete rows are needed with these options.",
-            form.copy(fitDepth = true).rowCountWarning(),
+            form.copy(fitSoundSpeed = true).rowCountWarning(),
         )
     }
 

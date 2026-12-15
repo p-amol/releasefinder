@@ -33,8 +33,8 @@ import io.github.pamol.releasefinder.core.loadExampleData
 import io.github.pamol.releasefinder.core.parseCoordinate
 import io.github.pamol.releasefinder.core.parseDecimal
 import io.github.pamol.releasefinder.core.positionFormat
+import io.github.pamol.releasefinder.core.rangesNeeded
 import java.math.BigDecimal
-import kotlin.math.max
 import kotlin.math.roundToLong
 
 /**
@@ -145,9 +145,9 @@ data class SurveyForm(
         return "These rows are left out:\n\n" + describeProblems(problems) { "Row ${it + 1}" }
     }
 
-    /** Usable rows needed: one more than the unknowns, and at least 3. */
+    /** Usable rows needed with the chosen options. */
     val neededRows: Int
-        get() = max(3, 2 + (if (fitDepth) 1 else 0) + (if (fitSoundSpeed) 1 else 0) + 1)
+        get() = rangesNeeded(fitDepth, fitSoundSpeed)
 
     /** A warning if there are too few usable rows for the chosen options. */
     fun rowCountWarning(): String? =

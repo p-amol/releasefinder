@@ -106,7 +106,8 @@ fun SurveyTab(
         )
         SwitchRow(
             text = "Fit the depth from the ranges",
-            help = "Needs at least 4 ranges. The depth above is then only a starting guess.",
+            help = "Needs at least 3 ranges, and a 4th to check the result. The " +
+                "depth above is then only a starting guess.",
             checked = form.fitDepth,
             onCheckedChange = { onChange(form.copy(fitDepth = it)) },
         )

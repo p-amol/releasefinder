@@ -50,7 +50,7 @@ at sea.
 4. **The table** of ship positions and ranges, editable in place
    (`st.data_editor`).
 5. **Calculation.** If there are enough complete rows (3, or more when fitting
-   depth or sound speed, chapter 5), clicking Calculate calls `locate()` and
+   sound speed, `ranges_needed()` in chapter 5), clicking Calculate calls `locate()` and
    then `show_results()`. Too few rows produce a warning saying how many are
    needed.
 6. **"About this tool"**, a collapsible help text.
@@ -373,8 +373,8 @@ Start the app (from `python/`):
 
 It opens in your browser. Click **Calculate position** with the example data:
 0.003617°N, 77.362780°E, with an RMS misfit of 12.6 m and no warnings. Then
-tick "Fit the depth from the ranges" and see the warning that four ranges are
-needed.
+tick "Fit the depth from the ranges" and calculate again: the depth becomes
+4730 m, the misfit 0.0 m, and a warning explains why that is no proof.
 
 To draw the map yourself:
 

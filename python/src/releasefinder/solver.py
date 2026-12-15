@@ -20,8 +20,8 @@ ranges taken nearly overhead and fails outright when noise makes a slant range
 slightly shorter than the depth.
 
 The unknowns are the release's east and north position. Its depth below the
-transducer is given, or, with four or more ranges, can be solved for too, as
-can a sound-speed factor k (measured range = k * true distance).
+transducer is given, or can be solved for too, as can a sound-speed factor k
+(measured range = k * true distance, four or more ranges).
 
 The method
 ----------
@@ -45,9 +45,22 @@ from releasefinder.geodesy import WGS84_A, LocalFrame
 
 MIN_STATIONS = 3
 # The solver's unknowns, in order. East and north are always solved for;
-# depth and the sound-speed factor optionally. Fitting needs at least one
-# range more than there are unknowns, so that the fit can be checked.
+# depth and the sound-speed factor optionally (see ``ranges_needed``).
 PARAMETERS = ("east", "north", "depth", "sound_speed")
+
+
+def ranges_needed(fit_depth: bool = False, fit_sound_speed: bool = False) -> int:
+    """
+    The fewest ranges ``locate`` accepts with these options.
+
+    Normally one more than there are unknowns, so that the misfit can show
+    whether the ranges agree. Fitting depth alone is the exception: three
+    ranges for three unknowns. That leaves nothing to check the fit with (see
+    the "no_spare" warning), but when only three ranges could be taken it is
+    better than relying on a poor depth, which can move the fix much further.
+    """
+    unknowns = 2 + fit_depth + fit_sound_speed
+    return max(MIN_STATIONS, unknowns + fit_sound_speed)
 
 
 @dataclass(frozen=True)
@@ -366,8 +379,9 @@ def locate(
         slant_ranges_m: Measured slant range from each position, in metres.
         depth_m: Depth of the release below the transducer, in metres. With
             ``fit_depth``, only a starting guess: the water depth will do.
-        fit_depth: Solve for the depth as well (needs at least 4 ranges).
-            How well the ranges determine it depends on the layout: see
+        fit_depth: Solve for the depth as well. Three ranges are enough, but
+            only a fourth can show that one of them is wrong. How well the
+            ranges determine it depends on the layout: see
             ``Fix.depth_sigma_m``.
         fit_sound_speed: Solve for a factor k with measured range = k * true
             distance, for a deck unit whose assumed sound speed is off
@@ -389,7 +403,7 @@ def locate(
     if not len(lats) == len(lons) == len(ranges):
         raise ValueError("lats, lons and slant_ranges_m must have the same length")
     free = [0, 1] + [2] * fit_depth + [3] * fit_sound_speed
-    needed = max(MIN_STATIONS, len(free) + 1)
+    needed = ranges_needed(fit_depth, fit_sound_speed)
     if len(ranges) < needed:
         fitted = [PARAMETERS[i].replace("_", " ") for i in free[2:]]
         what = f" to fit {' and '.join(fitted)}" if fitted else ""
@@ -523,7 +537,8 @@ SOUND_SPEED_LIMIT = 0.01
 class GeometryWarning:
     """A weakness of the survey layout, with a stable code for programs."""
 
-    # "mirror", "depth_poor", "sound_speed_poor", "elongated" or "one_sided"
+    # "mirror", "no_spare", "depth_poor", "sound_speed_poor", "elongated" or
+    # "one_sided"
     code: str
     message: str
 
@@ -558,6 +573,18 @@ def geometry_warnings(fix: Fix, range_sigma_m: float) -> list[GeometryWarning]:
                     "the track.",
                 )
             )
+
+    if len(fix.residuals_m) == len(fix.parameters):
+        warnings.append(
+            GeometryWarning(
+                "no_spare",
+                "Three ranges are just enough to fit the position and the depth, "
+                "so the misfit is always zero and cannot show a wrong range. "
+                f"Compare the fitted depth ({fix.depth_m:.0f} m) with the echo "
+                "sounder: a large difference means a range is wrong. Add a "
+                "fourth range to check the position.",
+            )
+        )
 
     if fix.depth_fitted:
         half_width = 1.96 * fix.depth_sigma_m(range_sigma_m)

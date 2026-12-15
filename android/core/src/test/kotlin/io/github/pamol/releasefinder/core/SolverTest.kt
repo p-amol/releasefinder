@@ -446,12 +446,50 @@ class SolverTest {
     }
 
     @Test
-    fun fitDepthNeedsFourRanges() {
+    fun fitDepthNeedsThreeRanges() {
         val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, n = 3)
         val e = assertThrows<IllegalArgumentException> {
-            locate(s.lats, s.lons, s.ranges, depthM = 4000.0, fitDepth = true)
+            locate(s.lats.take(2), s.lons.take(2), s.ranges.take(2), depthM = 4000.0, fitDepth = true)
         }
-        assertTrue("at least 4 ranges to fit depth" in e.message!!)
+        assertTrue("at least 3 ranges to fit depth" in e.message!!)
+    }
+
+    @Test
+    fun rangesNeededWithTheOptions() {
+        assertEquals(3, rangesNeeded())
+        assertEquals(3, rangesNeeded(fitDepth = true))
+        assertEquals(4, rangesNeeded(fitSoundSpeed = true))
+        assertEquals(5, rangesNeeded(fitDepth = true, fitSoundSpeed = true))
+    }
+
+    /** Close in, a depth 300 m off ruins the fix; fitting it does not. */
+    @Test
+    fun threeRangesFitDepthFromAPoorGuess() {
+        for (bearings in listOf(listOf(0.0, 120.0, 240.0), listOf(30.0, 90.0, 150.0))) {
+            val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 1600.0, bearingsDeg = bearings)
+            val fitted = locate(s.lats, s.lons, s.ranges, depthM = 3700.0, fitDepth = true)
+            assertTrue(fitted.converged)
+            assertTrue(missM(fitted, 30.0, 20.0) < 0.01)
+            assertEquals(4000.0, fitted.depthM, 0.01)
+            assertTrue("no_spare" in codes(fitted))
+        }
+    }
+
+    /** Why "no_spare" warns: the misfit stays zero, a fourth range shows it. */
+    @Test
+    fun threeRangesHideAWrongOne() {
+        val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, n = 3)
+        val wrong = listOf(s.ranges[0] + 200) + s.ranges.drop(1)
+        val fix = locate(s.lats, s.lons, wrong, depthM = 4000.0, fitDepth = true)
+        assertTrue(missM(fix, 30.0, 20.0) > 100)
+        assertTrue(fix.rmsM < 0.01)
+        assertEquals(listOf("no_spare"), codes(fix))
+
+        val s4 = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0, n = 4)
+        val wrong4 = listOf(s4.ranges[0] + 200) + s4.ranges.drop(1)
+        val checked = locate(s4.lats, s4.lons, wrong4, depthM = 4000.0, fitDepth = true)
+        assertTrue(checked.rmsM > 50)
+        assertTrue("no_spare" !in codes(checked))
     }
 
     @Test
