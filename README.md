@@ -65,8 +65,10 @@ locate the release poorly in the horizontal.
   the ranges, not the bending.
 - **One release depth for the whole survey.** On a sloping seabed the
   depth at the release can differ from the sounding at the anchor drop,
-  and a depth error moves the fix. Fitting a seabed slope to soundings is
-  a future idea in the [roadmap](docs/roadmap.md).
+  and a depth error moves the fix. Ranging from all round, at about 1.5 ×
+  the water depth, makes this almost harmless. If the depth is uncertain,
+  tick "Fit the depth from the ranges", which does not use the sounding.
+  See the [roadmap](docs/roadmap.md) for the numbers.
 
 ### Using the apps
 

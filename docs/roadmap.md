@@ -148,6 +148,14 @@ Notes:
   over time: the ship should keep moving around the release.
 - Output: the drift direction and speed with their uncertainties, and an
   estimate of where and when it reaches the surface (depth 0).
+- Known from the field: the deck unit still gets ranges after the release,
+  so a mooring can be followed while it rises and drifts.
+- Known from the field: the buoy has been sighted 500–700 m (estimated by
+  eye) from the ship, which stood at the deployment position, after 5–10
+  minutes of searching with binoculars. The release had landed perhaps
+  300–400 m from there; drift, in an unknown direction, is the likely rest.
+  Going to the computed fix instead brought the buoy up closer to the ship.
+  The aim is to get within sight of the buoy, not metre accuracy.
 - To check: whether the release model used can report its own depth or
   tilt acoustically. If so, that removes unknowns and helps a lot.
 - **Recommended course to the pick-up.** From the ship's current position
@@ -221,38 +229,33 @@ Echo sounder (if available):
   network or a serial port, which sentences, the transducer depth it reports
   depth below, and the sound speed it is set to.
 
-### Seabed slope from echo soundings
+### Seabed slope from echo soundings (looked into, not planned)
 
-The solver takes one depth for the release, usually from the sounding where
-the anchor was dropped. The release lands some distance from there (365 m
-on the example survey) as it falls back during descent. On a flat seabed the
-depth is the same; on a slope it is not, and a depth error moves the fix
-(50 m of depth moved it 31–36 m on the example survey, see the table above).
+The idea was to fit a tilted plane to echo soundings from several ship
+positions and let the release depth follow it, because on a slope the depth
+where the release landed differs from the sounding at the anchor drop. It was
+simulated with the real solver before building anything (December 2026), and
+the gain is too small:
 
-Idea: use echo soundings taken at several ship positions during the survey
-to describe the local seabed, and let the release depth follow it.
+- **With ships all round at 1.5 times the depth, the slope does not matter.**
+  On a 5° slope, taking the depth at the anchor drop moved the fix by 1 m at
+  most (4744 m deep, landing 365 m away). A wrong depth pushes the fix
+  outwards from every ship, and all round those pushes cancel. From one side
+  they do not: 30 m.
+- **A deep echo sounder's own error is as large as the slope's effect.** Much
+  of it, mainly the assumed sound speed, is the same in every sounding: 1% is
+  40 m at 4000 m. A plane averages random errors down but keeps a shared one.
+- **Fitting the depth from the ranges does better without the sounder.** 95%
+  position error, 4000 m deep, 5° slope, landing 300 m away, four ranges at
+  1.5 times the depth, range errors 5 m, sounder errors 1% shared and 0.5%
+  random (one standard deviation):
 
-- Fit a tilted plane to the soundings, depth = a + b·east + c·north, by
-  linear least squares (at least 3 soundings, spread in different
-  directions).
-- The release depth then depends on its position: plane − release height
-  above the seabed − transducer depth. The predicted range becomes
-  `sqrt(dx² + dy² + depth(x, y)²)`; the derivatives gain one term from the
-  tilt. Same Levenberg–Marquardt method, still portable line by line.
-- Alternatively, treat the soundings as extra measurements with their own
-  uncertainty, alongside the ranges, which combines with `fit_depth`.
-- Test on synthetic surveys with a known sloping seabed (see
-  `tests/test_solver.py::survey`), first measuring how far a single depth
-  moves the fix, to see the size of the gain.
+| Ships | Depth at the anchor | Plane from 5 soundings | Depth fitted from the ranges |
+|---|---|---|---|
+| 4 all round | 11 m | 11 m | 10 m |
+| 3 on one side, 1 opposite | 27 m | 23 m | 11 m |
+| 4 on one side (120°) | 83 m | 72 m | 27 m |
 
-Expected gain: small on flat seabed (none) and at moderate depth (at
-1000 m, with about 100 m of fall-back on a 5° slope, about 9 m of depth
-and a few metres of position), larger in deep water on steep slopes.
-Worth adding for completeness, and it becomes free once soundings are
-logged automatically (see "Reading the ship's instruments directly"
-above): each ping then carries its own position and depth.
-
-Caveats: a wide-beam echo sounder on a slope returns the shallowest echo in
-its footprint, not the depth straight below (biased shallow); the echo
-sounder's and the deck unit's transducers sit at different depths; the
-soundings carry the same sound-speed error as the ranges.
+The simulation gave the ranges themselves no sound-speed error, and the
+seabed was a perfect plane, which flatters the soundings. The sounder's depth
+is still useful as a check on the fitted depth.
