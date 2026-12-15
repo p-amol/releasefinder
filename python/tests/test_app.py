@@ -642,6 +642,19 @@ def test_one_range_from_overhead_does_not_set_off_the_advice():
     assert radius_advice(*ring_fix([0.05, 1.6, 1.6, 1.6, 1.6])) is None
 
 
+def test_survey_pictures_are_shown_and_described(no_network):
+    from releasefinder.app import IMAGES, SURVEY_IMAGES
+
+    at = streamlit_testing.AppTest.from_file(str(APP), default_timeout=120).run()
+    assert not at.exception
+    shown = [img.alt for image in at.get("image") for img in image.proto.imgs]
+    assert shown == [alt for _, _, alt in SURVEY_IMAGES]
+    android = TESTDATA.parent / "android/app/src/main/res/drawable-nodpi"
+    for name, _, _ in SURVEY_IMAGES:
+        # The Android app has its own copy of the same picture.
+        assert (IMAGES / name).read_bytes() == (android / name).read_bytes()
+
+
 def test_example_survey_is_advised_to_go_wider():
     at = run_example()
     [info] = at.info
@@ -649,7 +662,7 @@ def test_example_survey_is_advised_to_go_wider():
 
 
 def alt_texts(at):
-    """The screen-reader descriptions of the tables, map and 3-D view."""
+    """The screen-reader descriptions of the pictures, tables, map and 3-D view."""
     texts = [table.proto.alt for table in at.dataframe]  # incl. the editor
     texts += [img.alt for image in at.get("image") for img in image.proto.imgs]
     texts += [chart.proto.alt for chart in at.get("plotly_chart")]
@@ -663,7 +676,8 @@ def alt_texts(at):
 def test_every_display_is_described_for_screen_readers(view, picture):
     texts = alt_texts(run_example(view))
 
-    assert len(texts) == 3  # input table, results table, map or 3-D view
+    # Two survey pictures, input table, results table, map or 3-D view.
+    assert len(texts) == 5
     assert all(text.strip() for text in texts)
     assert any("largest misfit is 16.4 m" in text for text in texts)
     assert any(picture in text and "0.003617°N" in text for text in texts)

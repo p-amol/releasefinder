@@ -8,6 +8,7 @@ docs/guide/09-the-app.md.
 
 import math
 import re
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -438,6 +439,9 @@ across the track, or even mirrored to the other side of it.
 
 **3. Add a range from nearly overhead if the depth is uncertain.** It
 measures the depth almost directly (tick "Fit the depth from the ranges").
+At a deployment, take it once the mooring has landed, when repeated ranges
+stop changing, and note the ship's position then. On its own it cannot find
+the mooring.
 
 **4. Enter the transducer's position, not the GPS antenna's.** On many ships
 the antenna is tens of metres from the transducer. Measure the offset
@@ -452,6 +456,38 @@ tens of metres away.
 **6. Set the typical range error** in the sidebar to what your deck unit
 achieves, usually a few metres. It sets the size of the error ellipse.
 """
+
+
+# The pictures come with the package, so they show offline. They are drawn by
+# docs/images/make_survey_images.py: file, caption, and a description for
+# screen readers.
+IMAGES = Path(__file__).resolve().parent / "images"
+SURVEY_IMAGES = [
+    (
+        "survey_deployment.png",
+        "At deployment: enter the anchor-drop position and the release "
+        "depth. Not to scale.",
+        "Side view of a deployment. The ship is at the anchor-drop position; "
+        "the mooring lands a few hundred metres away. You enter the anchor-drop "
+        "position and the release depth: echo-sounder water depth minus the "
+        "release's height above the seabed minus the transducer's depth below "
+        "the surface. A slant range from here, after landing, is optional.",
+    ),
+    (
+        "survey_recovery.png",
+        "Before recovery: range from all round. Not to scale.",
+        "Four ship positions around the anchor drop, about 1.5 times the depth "
+        "away. You enter the latitude, longitude and slant range at each; the "
+        "app finds the release where the ranges meet, away from the anchor "
+        "drop. At least 3 positions, 4 or more to check the result.",
+    ),
+]
+
+
+def show_survey_images():
+    """The two survey pictures, side by side (one above the other if narrow)."""
+    for column, (name, caption, alt) in zip(st.columns(2), SURVEY_IMAGES, strict=True):
+        column.image(IMAGES / name, caption=caption, alt=alt, width="stretch")
 
 
 def horizontal_distances_m(fix, lats, lons):
@@ -791,6 +827,7 @@ def main():
         "at several ship positions. Works offline."
     )
     with st.expander("Survey guidance: how to take good ranges"):
+        show_survey_images()
         st.markdown(SURVEY_GUIDANCE)
 
     with st.sidebar:

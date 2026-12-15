@@ -305,7 +305,11 @@ places.
 the page (the text is `SURVEY_GUIDANCE`): steam out to 1.5 × the depth,
 surround the release, add a range from overhead if the depth is uncertain,
 enter the transducer's position rather than the GPS antenna's, note the
-position at the moment of each ping, and set the typical range error.
+position at the moment of each ping, and set the typical range error. Above
+the text, two pictures show what to measure and enter. They are PNG files
+inside the package (`images/`), so they work offline, and the README and the
+Android app use the same ones. `docs/images/make_survey_images.py` draws them;
+change the script, not the files.
 
 **After a calculation**, `radius_advice` looks at how far out this survey's
 ships actually were, and adds a blue note when they were mostly close in.

@@ -98,8 +98,10 @@ advice" fails.
   message.
 - **The ship table** reads, for a screen reader, one row at a time
   ("1, 5.139, 5.149, −9.7"), thanks to `semantics(mergeDescendants = true)`.
-- **Survey guidance** opens and closes at the top of the Survey tab. The
-  advice refers to it.
+- **The survey guidance** has its own Guide tab (`SurveyGuidance.kt`): two
+  pictures and the rules for taking good ranges. The advice refers to it. The
+  pictures are in `res/drawable-nodpi`, which tells Android not to scale them
+  for the screen's density; `Image` fits them to the screen's width.
 
 ## Try it yourself
 

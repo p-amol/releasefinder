@@ -47,7 +47,7 @@ private val SurveyFormSaver = Saver<SurveyForm, ArrayList<String>>(
     restore = { SurveyForm.fromStrings(it) },
 )
 
-/** The whole app: a Survey tab and a Result tab. */
+/** The whole app: a Survey tab, a Result tab and a Guide tab. */
 @Composable
 fun ReleaseFinderApp() {
     // rememberSaveable, not remember: the form survives the phone turning
@@ -67,6 +67,7 @@ fun ReleaseFinderApp() {
             PrimaryTabRow(selectedTabIndex = tab, modifier = Modifier.statusBarsPadding()) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Survey") })
                 Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Result") })
+                Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Guide") })
             }
         },
     ) { innerPadding ->
@@ -79,7 +80,8 @@ fun ReleaseFinderApp() {
                 onLocate = { tab = 1 }, // the Result tab always shows the current survey's fix
                 modifier = content,
             )
-            else -> ResultTab(form, content)
+            1 -> ResultTab(form, content)
+            else -> GuideTab(content)
         }
     }
 }
