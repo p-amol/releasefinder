@@ -101,7 +101,9 @@ advice" fails.
 - **The survey guidance** has its own Guide tab (`SurveyGuidance.kt`): two
   pictures and the rules for taking good ranges. The advice refers to it. The
   pictures are in `res/drawable-nodpi`, which tells Android not to scale them
-  for the screen's density; `Image` fits them to the screen's width.
+  for the screen's density; `Image` fits them to the screen's width. The tab
+  ends with a short privacy statement. Google Play requires one inside the
+  app as well as on a web page; the full text is `PRIVACY.md`.
 
 ## Try it yourself
 
