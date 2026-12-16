@@ -12,6 +12,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
   at the end of the Guide tab: the app collects no data and sends nothing to
   the developer.
 
+### Fixed
+
+- Both apps: with "Fit the depth from the ranges" and a starting depth of
+  only a metre or two, the fitted depth could come out negative, as if the
+  release were above the sea surface.
+
 ## [0.3.1] - 2026-12-15
 
 ### Added

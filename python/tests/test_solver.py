@@ -435,6 +435,28 @@ def test_depth_sigma_only_when_fitted():
         locate(lats, lons, ranges, depth_m=4000).depth_sigma_m(5.0)
 
 
+@pytest.mark.parametrize("guess_m", [1, 2, 5, 20, 100, 10_000])
+@pytest.mark.parametrize(
+    ("radius_m", "bearings_deg"),
+    [
+        (6000, [0, 120, 240]),
+        (6000, [0, 90, 180, 270]),
+        (1600, [0, 90, 180, 270]),
+        (6000, [-45, -15, 15, 45]),
+    ],
+)
+def test_fitted_depth_is_never_above_the_surface(guess_m, radius_m, bearings_deg):
+    """
+    A release as far above the ships as it is really below them gives almost
+    the same ranges. From a very shallow guess the fit could end up there.
+    """
+    lats, lons, ranges = survey(10, 75, 4000, radius_m, bearings_deg=bearings_deg)
+    fix = locate(lats, lons, ranges, depth_m=guess_m, fit_depth=True)
+    assert fix.converged
+    assert fix.depth_m == pytest.approx(4000, abs=0.1)
+    assert fix.rms_m < 0.01
+
+
 def test_surrounding_ships_fit_depth_at_no_cost_to_position():
     """With a symmetric layout a depth error shifts every range alike."""
     lats, lons, ranges = survey(30.0, 20.0, depth_m=4000, radius_m=6000)

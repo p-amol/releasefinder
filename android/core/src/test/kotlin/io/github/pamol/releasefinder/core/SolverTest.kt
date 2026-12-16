@@ -492,6 +492,29 @@ class SolverTest {
         assertTrue("no_spare" !in codes(checked))
     }
 
+    /**
+     * A release as far above the ships as it is really below them gives almost
+     * the same ranges. From a very shallow guess the fit could end up there.
+     */
+    @Test
+    fun fittedDepthIsNeverAboveTheSurface() {
+        val layouts = listOf(
+            6000.0 to listOf(0.0, 120.0, 240.0),
+            6000.0 to listOf(0.0, 90.0, 180.0, 270.0),
+            1600.0 to listOf(0.0, 90.0, 180.0, 270.0),
+            6000.0 to listOf(-45.0, -15.0, 15.0, 45.0),
+        )
+        for ((radius, bearings) in layouts) {
+            val s = survey(10.0, 75.0, depthM = 4000.0, radiusM = radius, bearingsDeg = bearings)
+            for (guess in listOf(1.0, 2.0, 5.0, 20.0, 100.0, 10_000.0)) {
+                val fix = locate(s.lats, s.lons, s.ranges, depthM = guess, fitDepth = true)
+                assertTrue(fix.converged)
+                assertEquals(4000.0, fix.depthM, 0.1)
+                assertTrue(fix.rmsM < 0.01)
+            }
+        }
+    }
+
     @Test
     fun depthSigmaOnlyWhenFitted() {
         val s = survey(30.0, 20.0, depthM = 4000.0, radiusM = 6000.0)

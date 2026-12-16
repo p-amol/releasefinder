@@ -444,10 +444,19 @@ fun locate(
         doubleArrayOf(east, north, up)
     }
 
+    fun solve(start: DoubleArray): Solution {
+        val p = doubleArrayOf(start[0], start[1], depthM, 1.0)
+        val s = refine(ships, ranges, p, free, maxIterations, toleranceM)
+        if (!fitDepth || s.p[2] >= 0) return s
+        // A release as far above the ships as it is really below them has
+        // almost the same ranges, and a very shallow guess can end there.
+        // Turn it over and refine again.
+        val below = doubleArrayOf(s.p[0], s.p[1], -s.p[2], s.p[3])
+        return refine(ships, ranges, below, free, maxIterations, toleranceM)
+    }
+
     val (best, other) = firstEstimates(ships, ranges, depthM).toList()
-        .map { start ->
-            refine(ships, ranges, doubleArrayOf(start[0], start[1], depthM, 1.0), free, maxIterations, toleranceM)
-        }
+        .map { solve(it) }
         .sortedBy { it.cost }
 
     fun toFix(s: Solution, alternative: Fix? = null): Fix {
