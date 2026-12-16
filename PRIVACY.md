@@ -44,9 +44,10 @@ you and contain none of your survey data.
 
 ## Questions and changes
 
-Ask questions in the project's
-[issues on GitHub](https://github.com/p-amol/releasefinder/issues). Issues are
-public, so leave out anything private.
+Write to P. Amol at [pamol.dev@gmail.com](mailto:pamol.dev@gmail.com). An
+email is used only to answer you. You can also ask in the project's
+[issues on GitHub](https://github.com/p-amol/releasefinder/issues), but those
+are public, so leave out anything private.
 
 If the app ever handles data differently, this page will change first. Its
 [history](https://github.com/p-amol/releasefinder/commits/main/PRIVACY.md)
