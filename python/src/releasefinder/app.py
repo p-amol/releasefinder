@@ -438,10 +438,10 @@ ideally all round. Ranges from one side only leave the position poorly fixed
 across the track, or even mirrored to the other side of it.
 
 **3. Add a range from nearly overhead if the depth is uncertain.** It
-measures the depth almost directly (tick "Fit the depth from the ranges").
-At a deployment, take it once the mooring has landed, when repeated ranges
-stop changing, and note the ship's position then. On its own it cannot find
-the mooring.
+measures the depth almost directly. Tick "Fit the depth from the ranges": a
+rough depth, such as the charted one, is then enough. At a deployment, take
+the range once the mooring has landed, when repeated ranges stop changing, and
+note the ship's position then. On its own it cannot find the mooring.
 
 **4. Enter the transducer's position, not the GPS antenna's.** On many ships
 the antenna is tens of metres from the transducer. Measure the offset
