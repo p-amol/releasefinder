@@ -35,7 +35,7 @@ scale. The ranges that find the mooring are those in the second picture.
 | `python/` | Python package `releasefinder`: solver, plots and a Streamlit app. The reference implementation. |
 | `android/` | Kotlin Android app for use at sea. See [android/README.md](android/README.md). |
 | `testdata/` | Survey cases with expected results, shared by the Python and Kotlin test suites so the two stay in agreement. |
-| `docs/` | Roadmap, a [cruise log sheet](docs/cruise-log/README.md), and a [guide to the code](docs/guide/README.md) that explains the methods step by step. |
+| `docs/` | Roadmap, a [cruise log sheet](docs/cruise-log/README.md), the [Google Play page](docs/play-store/README.md), and a [guide to the code](docs/guide/README.md) that explains the methods step by step. |
 
 ## Install the Android app
 
