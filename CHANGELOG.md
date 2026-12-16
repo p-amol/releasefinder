@@ -6,6 +6,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Added
+
+- A privacy policy for the Android app (`PRIVACY.md`), with a short version
+  at the end of the Guide tab: the app collects no data and sends nothing to
+  the developer.
+
 ## [0.3.1] - 2026-12-15
 
 ### Added

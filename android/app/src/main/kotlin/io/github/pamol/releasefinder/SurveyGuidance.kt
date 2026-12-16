@@ -51,7 +51,14 @@ val SURVEY_GUIDANCE = listOf(
         "It sets the size of the error ellipse.",
 )
 
-/** The pictures (drawn by docs/images/make_survey_images.py), then the advice. */
+/** The privacy policy in short. Google Play wants it in the app too; keep it true to PRIVACY.md. */
+const val PRIVACY =
+    "This app collects no data and sends nothing to the developer. It cannot use the internet " +
+        "and never reads the phone's location. What you enter stays on the phone unless you save " +
+        "or share the results yourself.\n" +
+        "Full policy: github.com/p-amol/releasefinder/blob/main/PRIVACY.md"
+
+/** The pictures (drawn by docs/images/make_survey_images.py), the advice, then privacy. */
 @Composable
 fun GuideTab(modifier: Modifier = Modifier) {
     Column(
@@ -86,6 +93,8 @@ fun GuideTab(modifier: Modifier = Modifier) {
                 Text(why, style = MaterialTheme.typography.bodyMedium)
             }
         }
+        Heading("Privacy")
+        Text(PRIVACY, style = MaterialTheme.typography.bodyMedium)
     }
 }
 

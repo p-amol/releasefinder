@@ -43,7 +43,8 @@ Download the APK from the
 **[latest release](https://github.com/p-amol/releasefinder/releases/latest)**
 (`releasefinder-<version>.apk`, about 1.6 MB) on the phone and open it.
 Android asks once to allow installing apps from the browser or file manager
-used; allow it, then choose **Install**. The app needs no internet at sea.
+used; allow it, then choose **Install**. The app needs no internet at sea,
+and collects no data (see the [privacy policy](PRIVACY.md)).
 
 Each new release installs over the last one as an update. A phone with a
 debug build from Android Studio must uninstall it once first, because the
