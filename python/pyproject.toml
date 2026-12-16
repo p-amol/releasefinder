@@ -9,7 +9,7 @@ description = "Locate an acoustic release or seafloor transponder from ship slan
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-authors = [{ name = "P. Amol", email = "prakashamol@gmail.com" }]
+authors = [{ name = "P. Amol" }]
 keywords = ["acoustic release", "mooring", "trilateration", "oceanography"]
 classifiers = [
   "Development Status :: 3 - Alpha",
