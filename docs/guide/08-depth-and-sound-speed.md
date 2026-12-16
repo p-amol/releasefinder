@@ -23,7 +23,13 @@ unusual.
 
 With `fit_depth=True`, depth becomes a third unknown alongside east and north.
 Nothing else changes: it gets its own Jacobian column (chapter 5), and the
-depth you pass in is only the starting guess.
+depth you pass in is only the starting guess, and a rough one will do.
+
+There is one trap. A release as far *above* the ships as it is really below
+them would give almost the same ranges, because a range is only a distance.
+From a guess of 1 or 2 m the fit could settle there and report a depth of
+about −4000 m. `locate()` therefore turns a negative fitted depth over and
+refines again from below the surface.
 
 `fix.depth_sigma_m(σ)` gives the uncertainty of the fitted depth: the square
 root of its diagonal entry in the covariance (chapter 6), times σ. Multiply by

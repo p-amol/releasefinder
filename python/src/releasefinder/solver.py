@@ -414,18 +414,19 @@ def locate(
         [frame.to_local(lat, lon) for lat, lon in zip(lats, lons, strict=True)]
     )
 
+    def solve(start) -> _Solution:
+        p = np.append(start, [depth_m, 1.0])
+        s = _refine(ships, ranges, p, free, max_iterations, tolerance_m)
+        if fit_depth and s.p[2] < 0:
+            # A release as far above the ships as it is really below them has
+            # almost the same ranges, and a very shallow guess can end there.
+            # Turn it over and refine again.
+            p = s.p * np.array([1.0, 1.0, -1.0, 1.0])
+            s = _refine(ships, ranges, p, free, max_iterations, tolerance_m)
+        return s
+
     best, other = sorted(
-        (
-            _refine(
-                ships,
-                ranges,
-                np.append(start, [depth_m, 1.0]),
-                free,
-                max_iterations,
-                tolerance_m,
-            )
-            for start in _first_estimates(ships, ranges, depth_m)
-        ),
+        (solve(start) for start in _first_estimates(ships, ranges, depth_m)),
         key=lambda s: s.cost,
     )
 

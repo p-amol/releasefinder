@@ -23,7 +23,7 @@ scale. The ranges that find the mooring are those in the second picture.
 <td width="50%"><img src="python/src/releasefinder/images/survey_recovery.png" width="100%" alt="Four ship positions around the anchor drop, about 1.5 times the depth away. You enter the latitude, longitude and slant range at each; the app finds the release where the ranges meet, away from the anchor drop. At least 3 positions, 4 or more to check the result."></td>
 </tr>
 <tr valign="top">
-<td>Enter the anchor-drop position and one depth, the release depth; A, B and C are only for working it out. With the anchor-drop position, the app shows how far away the mooring landed. A slant range from here is an optional extra: take it after the mooring has landed. On its own it cannot find the mooring.</td>
+<td>Enter the anchor-drop position and one depth, the release depth; A, B and C are only for working it out. A rough depth is enough if you switch on "Fit the depth from the ranges". With the anchor-drop position, the app shows how far away the mooring landed. A slant range from here is an optional extra: take it after the mooring has landed. On its own it cannot find the mooring.</td>
 <td>Range from all round, about 1.5 × the depth away. One ship moves from position to position.</td>
 </tr>
 </table>

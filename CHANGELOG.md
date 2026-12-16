@@ -11,6 +11,14 @@ All notable changes to `releasefinder` are documented in this file. The format i
 - A privacy policy for the Android app (`PRIVACY.md`), with a short version
   at the end of the Guide tab: the app collects no data and sends nothing to
   the developer.
+- Both apps: the survey guidance says that a rough depth is enough when the
+  depth is fitted from the ranges.
+
+### Fixed
+
+- Both apps: with "Fit the depth from the ranges" and a starting depth of
+  only a metre or two, the fitted depth could come out negative, as if the
+  release were above the sea surface.
 
 ## [0.3.1] - 2026-12-15
 
