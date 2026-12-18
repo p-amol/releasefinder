@@ -67,7 +67,11 @@ height above the seabed minus the transducer depth), or fitted from the ranges.
 Files from the earlier version with a per-row `Depth (km)` column still load:
 the median of that column is used as the depth.
 
-The app works offline: nothing is downloaded while it runs.
+The app works offline: nothing is downloaded while it runs. The
+`releasefinder` command also turns off Streamlit's usage statistics, which
+Streamlit otherwise sends from the browser when the computer is online. If you
+start the app with `streamlit run` instead, add
+`--browser.gatherUsageStats=false`.
 
 ## License
 
