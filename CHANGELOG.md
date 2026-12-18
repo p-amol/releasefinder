@@ -6,6 +6,12 @@ All notable changes to `releasefinder` are documented in this file. The format i
 
 ## [Unreleased]
 
+### Changed
+
+- Desktop app: the `releasefinder` command turns off Streamlit's usage
+  statistics, which Streamlit otherwise sends from the browser when the
+  computer is online.
+
 ## [0.3.2] - 2026-12-17
 
 ### Added
